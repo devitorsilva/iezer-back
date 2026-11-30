@@ -114,12 +114,32 @@ export function mapFamilyAddress(family: FamilyRow, readOrganizationIds?: string
   return addressOf(family);
 }
 
+// O domicílio é da organização da família: só quem lê essa organização renomeia, adiciona pessoas,
+// troca o contato principal e atualiza o endereço. Quem vem de outra organização só vê e mexe no
+// próprio membro (papel, sair) (A68).
+export function canManageFamily(family: { organizationId: string }, readOrganizationIds: string[]) {
+  return readOrganizationIds.includes(family.organizationId);
+}
+
+export function assertCanManageFamily(
+  family: { organizationId: string; organization: { name: string } },
+  readOrganizationIds: string[],
+) {
+  if (canManageFamily(family, readOrganizationIds)) return;
+  throw new AppError(
+    403,
+    "FAMILY_OTHER_ORGANIZATION",
+    `Esta família é da ${family.organization.name}. Só quem tem acesso a ela altera o domicílio; daqui você pode mudar o papel ou tirar da família quem é da sua organização.`,
+  );
+}
+
 function mapFamily(family: FamilyWithMembers, readOrganizationIds: string[]) {
   return {
     id: family.id,
     name: family.name,
     organizationId: family.organizationId,
     organizationName: family.organization.name,
+    canManage: canManageFamily(family, readOrganizationIds),
     primaryContactPersonId: family.primaryContactPersonId,
     address: mapFamilyAddress(family, readOrganizationIds),
     members: mapFamilyMembers(family, readOrganizationIds),
@@ -227,7 +247,7 @@ export class FamilyService {
 
   async update(context: RequestContext, id: string, payload: FamilyUpdatePayload) {
     return runAudited(context.actor, async (tx, audit) => {
-      const family = await this.assertExists(context, id, tx);
+      const family = await this.assertManages(context, id, tx);
       const updated = await this.repository.update(id, { name: payload.name }, tx);
       await audit(
         auditEntry("renomear", family, {
@@ -243,7 +263,7 @@ export class FamilyService {
   async addMember(context: RequestContext, id: string, payload: FamilyMemberPayload) {
     return this.handleConflict(() =>
       runAudited(context.actor, async (tx, audit) => {
-        const family = await this.assertExists(context, id, tx);
+        const family = await this.assertManages(context, id, tx);
         const [person] = await this.loadPeople(context, [payload.personId], tx);
         if (person.familyMember) throw personInFamilyError(person);
 
@@ -321,7 +341,7 @@ export class FamilyService {
 
   async setPrimaryContact(context: RequestContext, id: string, payload: FamilyPrimaryContactPayload) {
     return runAudited(context.actor, async (tx, audit) => {
-      const family = await this.assertExists(context, id, tx);
+      const family = await this.assertManages(context, id, tx);
       this.assertMember(context, family, payload.personId);
       if (family.primaryContactPersonId === payload.personId) return mapFamily(family, context.readOrganizationIds);
 
@@ -341,7 +361,7 @@ export class FamilyService {
   // marcando o contato principal, muda também o que se sugere a quem entrar.
   async updateAddress(context: RequestContext, id: string, payload: FamilyAddressPayload) {
     return runAudited(context.actor, async (tx, audit) => {
-      const family = await this.assertExists(context, id, tx);
+      const family = await this.assertManages(context, id, tx);
       for (const personId of payload.aplicarA) this.assertMember(context, family, personId);
 
       const { aplicarA, ...fields } = payload;
@@ -367,6 +387,13 @@ export class FamilyService {
   private async assertExists(context: RequestContext, id: string, db: Db) {
     const family = await this.repository.findById(id, context.readOrganizationIds, db);
     if (!family) throw new FamilyNotFoundError();
+    return family;
+  }
+
+  // Ações do domicílio inteiro: só a organização da família (A68).
+  private async assertManages(context: RequestContext, id: string, db: Db) {
+    const family = await this.assertExists(context, id, db);
+    assertCanManageFamily(family, context.readOrganizationIds);
     return family;
   }
 

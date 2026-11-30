@@ -7,7 +7,7 @@ import { AppError } from "../../../lib/errors.js";
 import { normalizePhone } from "../../../lib/phone.js";
 import { normalizeSearchText } from "../../../lib/text.js";
 import type { FamilyRepository } from "../familias/repository.js";
-import { mapFamilyAddress, mapFamilyMembers } from "../familias/service.js";
+import { assertCanManageFamily, mapFamilyAddress, mapFamilyMembers } from "../familias/service.js";
 import type { ChurchListRepository } from "../listas/repository.js";
 import type { PersonRelationService } from "../parentes/service.js";
 import { indicatorDays, JOURNEY_INDICATORS, loadJourneySettings } from "./jornada.js";
@@ -380,6 +380,8 @@ export class PersonService {
           : null;
         const family = familyRef ? await this.families.findById(familyRef.id, context.readOrganizationIds, tx) : null;
         if (familyRef && !family) throw invalidReference("Família não encontrada.");
+        // Entrar num domicílio de outra organização é ação do domicílio (A68).
+        if (family) assertCanManageFamily(family, context.readOrganizationIds);
 
         const familyGuardian = family?.members.find((member) =>
           isGuardianMember({ role: member.role, birthDate: member.person.birthDate }),
