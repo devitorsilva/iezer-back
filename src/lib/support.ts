@@ -40,10 +40,20 @@ export interface SupportGrantAccess {
   expiresAt: Date;
 }
 
+// Chaves de um módulo que mostram dados de outro: só entram quando o escopo tem os dois (A73). As
+// contribuições ficam no grupo Pessoas, mas são dado financeiro.
+export const SUPPORT_EXTRA_SCOPE: Partial<Record<PermissionKey, PermissionModule>> = {
+  "pessoas.contribuicoes.ver": "financeiro",
+};
+
 export function supportPermissions(scope: readonly string[]) {
   return new Set<PermissionKey>(
     permissionCatalog
       .filter((permission) => scope.includes(permission.module) && !SUPPORT_FORBIDDEN_KEYS.has(permission.key))
+      .filter((permission) => {
+        const extra = SUPPORT_EXTRA_SCOPE[permission.key];
+        return !extra || scope.includes(extra);
+      })
       .map((permission) => permission.key),
   );
 }
