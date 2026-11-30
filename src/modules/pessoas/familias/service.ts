@@ -61,8 +61,10 @@ function addressOf(family: FamilyRow) {
   return primary ? familyAddressOf(primary.person) : null;
 }
 
-// Também usado no detalhe da pessoa. Com `readOrganizationIds`, contato e endereço de quem é de uma
-// organização que o usuário não lê ficam de fora (a família pode juntar sede e congregação).
+// Também usado no detalhe da pessoa. Com `readOrganizationIds`, quem é de uma organização que o
+// usuário não lê aparece só com o nome (A67, como em Parentes, RF-F12): sem idade, vínculo, situação,
+// "é responsável" (que diz se é adulto), contato nem endereço. Papel e relação entre moradores
+// continuam até a decisão do PRD.
 export function mapFamilyMembers(family: FamilyRow, readOrganizationIds?: string[]) {
   const address = addressOf(family);
   const household = new Set(family.members.map((member) => member.personId));
@@ -89,10 +91,10 @@ export function mapFamilyMembers(family: FamilyRow, readOrganizationIds?: string
       preferredName: member.person.preferredName,
       sex: member.person.sex,
       role: member.role,
-      age: member.person.birthDate ? ageOn(member.person.birthDate) : null,
-      bond: member.person.bond,
-      status: member.person.status,
-      isGuardian: isGuardianMember({ role: member.role, birthDate: member.person.birthDate }),
+      age: readable && member.person.birthDate ? ageOn(member.person.birthDate) : null,
+      bond: readable ? member.person.bond : null,
+      status: readable ? member.person.status : null,
+      isGuardian: readable ? isGuardianMember({ role: member.role, birthDate: member.person.birthDate }) : null,
       // Ordem de entrada (RF-F08).
       joinedAt: member.createdAt.toISOString(),
       isPrimaryContact: member.personId === family.primaryContactPersonId,
