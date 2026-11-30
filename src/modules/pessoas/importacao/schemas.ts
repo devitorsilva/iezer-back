@@ -19,6 +19,8 @@ export const importPreviewSchema = z.object({
 // Para cada duplicado contra a base (RF-I06): pular a linha ou atualizar o cadastro existente.
 export const importConfirmSchema = importPreviewSchema.extend({
   decisoes: z.record(z.string().regex(/^\d+$/, "Linha inválida."), z.enum(["pular", "atualizar"], "Decisão inválida.")).default({}),
+  // A53: por linha, os campos já preenchidos que a planilha pode sobrescrever (o resto só preenche o vazio).
+  substituir: z.record(z.string().regex(/^\d+$/, "Linha inválida."), z.array(z.string().max(40)).max(40)).default({}),
   // RF-I07: quem importa declara que a igreja tem os consentimentos.
   declaracao: z.literal(true, "Confirme a declaração de consentimento para importar."),
 });

@@ -19,6 +19,47 @@ import {
 import type { BasePerson, ImportRepository } from "./repository.js";
 import type { ImportConfirmPayload, ImportPreviewPayload } from "./schemas.js";
 
+// Atualizar um duplicado (A53): campo a campo, o que muda. Vazio na base (nulo, texto vazio ou "não"
+// num S/N) é só preenchido; já preenchido com outro valor é conflito, que só é sobrescrito quando quem
+// importa escolhe (`substituir` na confirmação). Vínculo, situação e congregação nunca mudam.
+export interface FieldChange {
+  field: keyof ImportFields | "name";
+  current: string | null;
+  incoming: string;
+  conflict: boolean;
+}
+
+const isEmptyValue = (value: unknown) => value === null || value === undefined || value === "" || value === false;
+
+function displayValue(value: unknown, methodNames: Map<string, string>, field: string): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (value instanceof Date) return formatCivilDate(value);
+  if (typeof value === "boolean") return value ? "Sim" : "Não";
+  if (field === "admissionMethodId") return methodNames.get(String(value)) ?? String(value);
+  return String(value);
+}
+
+export function fieldChanges(
+  incoming: ImportFields & { name: string },
+  existing: BasePerson,
+  methodNames: Map<string, string>,
+): FieldChange[] {
+  return Object.entries(incoming).flatMap(([key, value]) => {
+    if (value === undefined) return [];
+    const current = existing[key as keyof BasePerson];
+    const same = value instanceof Date ? civilKey(value) === civilKey(current as Date | null) : value === current;
+    if (same) return [];
+    return [
+      {
+        field: key as FieldChange["field"],
+        current: displayValue(current, methodNames, key),
+        incoming: displayValue(value, methodNames, key) ?? "",
+        conflict: !isEmptyValue(current),
+      },
+    ];
+  });
+}
+
 // Declaração de quem importa (RF-I07, RF-P08). Mudou o texto, muda a versão.
 export const IMPORT_DECLARATION_VERSION = "importacao-2026-10";
 export const IMPORT_DECLARATION =
@@ -128,7 +169,8 @@ export class ImportService {
   // RT-B10, etapa 1: lê e confere tudo, sem gravar.
   async preview(context: RequestContext, payload: ImportPreviewPayload) {
     const analysis = await this.analyze(context, payload.arquivo);
-    const rows = analysis.rows.map((row) => this.mapRow(row, analysis.rows));
+    const methodNames = new Map(analysis.methods.map((item) => [item.id, item.name]));
+    const rows = analysis.rows.map((row) => this.mapRow(row, analysis.rows, methodNames));
     const count = (action: RowAction) => analysis.rows.filter((row) => row.action === action).length;
 
     return {
@@ -219,11 +261,12 @@ export class ImportService {
     const personUpdates: { id: string; data: Prisma.PersonUncheckedUpdateInput }[] = [];
     for (const row of updates) {
       const existing = row.duplicate!.person;
+      const incoming: Record<string, unknown> = { ...row.fields, name: row.name };
+      const chosen = new Set(payload.substituir[String(row.line)] ?? []);
       const changes = Object.fromEntries(
-        Object.entries({ ...row.fields, name: row.name }).filter(([key, value]) => {
-          const current = existing[key as keyof BasePerson];
-          return value instanceof Date ? civilKey(value) !== civilKey(current as Date | null) : value !== current;
-        }),
+        fieldChanges({ ...row.fields, name: row.name }, existing, methodNames)
+          .filter((change) => !change.conflict || chosen.has(change.field))
+          .map((change) => [change.field, incoming[change.field]]),
       ) as ImportFields;
       if (Object.keys(changes).length === 0) continue;
 
@@ -725,7 +768,7 @@ export class ImportService {
     return errors;
   }
 
-  private mapRow(row: AnalyzedRow, rows: AnalyzedRow[]) {
+  private mapRow(row: AnalyzedRow, rows: AnalyzedRow[], methodNames: Map<string, string>) {
     const duplicate = row.action === "duplicado" ? row.duplicate : null;
     const ref = row.guardianRef;
     const guardian = !ref
@@ -753,6 +796,7 @@ export class ImportService {
             birthDate: civilKey(duplicate.person.birthDate),
             organizationName: duplicate.person.organization.name,
             reasons: duplicate.reasons,
+            changes: fieldChanges({ ...row.fields, name: row.name }, duplicate.person, methodNames),
           }
         : null,
     };
