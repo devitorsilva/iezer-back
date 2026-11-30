@@ -21,13 +21,22 @@ npm run prisma:push    # prisma db push
 npm run prisma:studio
 ```
 
-There is no test suite yet. CI (`.github/workflows/ci.yml`) runs `npm run lint`, `typecheck` and `build` on pushes to `main`/`develop` and on PRs.
+CI (`.github/workflows/ci.yml`) runs `npm run lint`, `typecheck` and `build` on pushes to `main`/`develop` and on PRs (the e2e suite is not in CI yet).
+
+### Automated tests (Playwright, run from `iezer-front`)
+
+The suite lives in `iezer-front/e2e/` (API layer per profile + UI journeys of `docs/homologacao-minima.md`); this repo provides the test database, seed and server:
+
+- `docker-compose.test.yml`: Postgres on `localhost:54329`, database `iezer_test`, data in tmpfs. `.env.test` (copy of `.env.test.example`) holds its URLs, ports 3334/5175/5176, a fixed `BETTER_AUTH_SECRET`, `MAIL_TRANSPORT=outbox` and `HEALTH_CACHE_SECONDS=0`.
+- `npm run test:db:reset` (`scripts/e2e/reset-db.ts`): recreates the container, applies every `migration.sql` with the container's `psql` in the order they ran on the real DB (`scripts/e2e/migrations.ts`: same-day migrations are not alphabetical, so `prisma migrate deploy` fails on an empty DB; add new migrations normally, they go after the list) and runs the seed. Never uses `prisma migrate reset`. `scripts/e2e/guard.ts` aborts unless both URLs point to `localhost/iezer_test`.
+- `scripts/e2e/personas.json` is the single source for seed and tests (fixed ids, e-mails, password, TOTP secrets, backup codes, invite token); `scripts/e2e/seed.ts` builds the data listed in `docs/homologacao-minima.md` › Dados de teste: Alfa (ATIVA, Pastor A with e-mail 2FA and incomplete record, Família Souza, Família HML, duplicates, imports, three receivables), Beta (IMPLANTACAO, Pastor B invite pending, used by journeys M1 to M3) and the team (two admins, all with TOTP).
+- `npm run start:test`: API on 3334 with `.env.test` (guard checked first). `MAIL_TRANSPORT=outbox` writes each e-mail as a JSON line to `MAIL_OUTBOX_FILE` (refused in production).
 
 Healthchecks: `GET /health` and `GET /healthz` (the latter used by Render).
 
 ## Environment
 
-`src/config/env.ts` validates `process.env` with Zod at import time — the app crashes on startup if `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL` or `BETTER_AUTH_SECRET` (32+ chars) are missing. `BETTER_AUTH_URL` is the API origin as the browser sees it (in production, the front's domain, which proxies `/api/*` to Render). `SUPABASE_SERVICE_ROLE_KEY` (and `SUPABASE_STORAGE_BUCKET`, default `iezer-documentos`) enable account documents in Storage. `RESEND_API_KEY`/`EMAIL_FROM` are optional: without a key, transactional e-mails (`src/lib/mailer.ts`) are logged (with links in dev) instead of sent. `RESEND_WEBHOOK_SECRET` (`whsec_...`) enables the public Resend webhook `POST /api/webhooks/resend` (503 without it). `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are optional (Google login off without them; authorized redirect = `BETTER_AUTH_URL` + `/api/auth/callback/google`). Links in e-mails point to `WEB_ORIGIN`. See `.env.example`. `DATABASE_URL` is the Supabase pooler (pgbouncer); `DIRECT_URL` is used by Prisma for migrations. `WEB_ORIGIN` (church app) and `ADMIN_WEB_ORIGIN` (team back-office app; links in team e-mails) are the allowed CORS origins and Better Auth `trustedOrigins`; `localhost`/`127.0.0.1` on ports 5170–5179 are always allowed (`src/app.ts`).
+`src/config/env.ts` validates `process.env` with Zod at import time — the app crashes on startup if `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL` or `BETTER_AUTH_SECRET` (32+ chars) are missing. `BETTER_AUTH_URL` is the API origin as the browser sees it (in production, the front's domain, which proxies `/api/*` to Render). `SUPABASE_SERVICE_ROLE_KEY` (and `SUPABASE_STORAGE_BUCKET`, default `iezer-documentos`) enable account documents in Storage. `RESEND_API_KEY`/`EMAIL_FROM` are optional: without a key, transactional e-mails (`src/lib/mailer.ts`) are logged (with links in dev) instead of sent (`MAIL_TRANSPORT` forces `resend`, `log` or `outbox`; see Automated tests). `RESEND_WEBHOOK_SECRET` (`whsec_...`) enables the public Resend webhook `POST /api/webhooks/resend` (503 without it). `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are optional (Google login off without them; authorized redirect = `BETTER_AUTH_URL` + `/api/auth/callback/google`). Links in e-mails point to `WEB_ORIGIN`. See `.env.example`. `DATABASE_URL` is the Supabase pooler (pgbouncer); `DIRECT_URL` is used by Prisma for migrations. `WEB_ORIGIN` (church app) and `ADMIN_WEB_ORIGIN` (team back-office app; links in team e-mails) are the allowed CORS origins and Better Auth `trustedOrigins`; `localhost`/`127.0.0.1` on ports 5170–5179 are always allowed (`src/app.ts`).
 
 ## Architecture
 

@@ -50,6 +50,19 @@ const envSchema = z.object({
   // Redirect autorizado no Google Cloud: BETTER_AUTH_URL + /api/auth/callback/google.
   GOOGLE_CLIENT_ID: optionalNonEmptyString,
   GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
+  // Como o e-mail sai: resend (com RESEND_API_KEY), log (sem chave) ou outbox (testes automáticos:
+  // uma linha JSON por e-mail em MAIL_OUTBOX_FILE). Sem valor: resend se houver chave, senão log.
+  MAIL_TRANSPORT: z.enum(["resend", "log", "outbox"]).optional(),
+  MAIL_OUTBOX_FILE: z.string().default(".e2e/outbox.jsonl"),
+  // Cache do Painel de saúde do back-office (RT-BB09). Os testes usam 0.
+  HEALTH_CACHE_SECONDS: z.coerce.number().int().min(0).default(120),
 });
 
-export const env = envSchema.parse(process.env);
+const parsedEnv = envSchema.parse(process.env);
+
+// A caixa de saída grava links de convite e códigos em claro: nunca em produção.
+if (parsedEnv.MAIL_TRANSPORT === "outbox" && process.env.NODE_ENV === "production") {
+  throw new Error("MAIL_TRANSPORT=outbox não é permitido em produção.");
+}
+
+export const env = parsedEnv;

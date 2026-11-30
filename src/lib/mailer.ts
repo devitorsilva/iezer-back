@@ -1,3 +1,5 @@
+import { appendFile, mkdir } from "node:fs/promises";
+import path from "node:path";
 import { env } from "../config/env.js";
 
 export interface MailMessage {
@@ -14,13 +16,40 @@ function senderName(churchName?: string | null) {
   return name ? `${name} via iEzer` : "iEzer";
 }
 
+function transport() {
+  return env.MAIL_TRANSPORT ?? (env.RESEND_API_KEY ? "resend" : "log");
+}
+
+// Testes automáticos: uma linha JSON por e-mail, com os links e os códigos de 6 dígitos já
+// separados para o Playwright não depender do texto exato.
+async function writeOutbox(from: string, message: MailMessage) {
+  const file = path.resolve(env.MAIL_OUTBOX_FILE);
+  await mkdir(path.dirname(file), { recursive: true });
+  const entry = {
+    at: new Date().toISOString(),
+    from,
+    to: message.to.toLowerCase(),
+    subject: message.subject,
+    text: message.text,
+    links: message.text.match(/https?:\/\/[^\s)>\]]+/g) ?? [],
+    codes: message.text.match(/\b\d{6}\b/g) ?? [],
+  };
+  await appendFile(file, `${JSON.stringify(entry)}\n`, "utf8");
+}
+
 // Envio de e-mail transacional pelo Resend (https://resend.com/docs/api-reference/emails/send-email).
 // Sem RESEND_API_KEY, o e-mail vai para o log: em dev com o conteúdo (links de convite e senha),
 // em produção só destinatário e assunto, para não deixar tokens no log.
 export async function sendMail(message: MailMessage): Promise<boolean> {
   const from = `${senderName(message.churchName)} <${env.EMAIL_FROM}>`;
+  const mode = transport();
 
-  if (!env.RESEND_API_KEY) {
+  if (mode === "outbox") {
+    await writeOutbox(from, message);
+    return true;
+  }
+
+  if (mode === "log" || !env.RESEND_API_KEY) {
     if (process.env.NODE_ENV === "production") {
       console.warn(`[e-mail não enviado: sem RESEND_API_KEY] para=${message.to} assunto="${message.subject}"`);
     } else {

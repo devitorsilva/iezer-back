@@ -1,0 +1,137 @@
+{
+  "$comment": "Dados fixos do banco de testes, conforme docs/homologacao-minima.md › Dados de teste. Lido pelo seed (scripts/e2e/seed.ts) e pelos testes do iezer-front (e2e/support/personas.ts). IDs no formato cuid. Só de teste: nunca use estes segredos fora do banco iezer_test.",
+  "password": "Ezer#Homolog-7Kq2v",
+  "orgs": {
+    "alfa": { "id": "ce2eorgalfa00000000000001", "name": "Igreja Homologação Alfa", "slug": "igreja-homologacao-alfa", "cnpj": "14022026000145", "status": "ATIVA" },
+    "alfaNorte": { "id": "ce2eorgalfanorte000000001", "name": "Congregação Alfa Norte", "slug": "igreja-homologacao-alfa-congregacao-alfa-norte", "parent": "alfa" },
+    "beta": { "id": "ce2eorgbeta00000000000001", "name": "Igreja Homologação Beta", "slug": "igreja-homologacao-beta", "cnpj": "14022027000190", "status": "IMPLANTACAO" },
+    "betaSul": { "id": "ce2eorgbetasul00000000001", "name": "Congregação Beta Sul", "slug": "igreja-homologacao-beta-congregacao-beta-sul", "parent": "beta" }
+  },
+  "team": {
+    "admin": {
+      "userId": "ce2euseradmin000000000001",
+      "email": "admin@iezer.local",
+      "name": "Administrador 1",
+      "roles": ["ADMINISTRADOR"],
+      "totpSecret": "E2eAdminTotpSecret00000000000001",
+      "backupCodes": ["adm01-aaaaa", "adm02-aaaaa", "adm03-aaaaa", "adm04-aaaaa", "adm05-aaaaa", "adm06-aaaaa", "adm07-aaaaa", "adm08-aaaaa", "adm09-aaaaa", "adm10-aaaaa"]
+    },
+    "admin2": {
+      "userId": "ce2euseradmin200000000001",
+      "email": "hml.admin2@iezer.local",
+      "name": "Administrador 2",
+      "roles": ["ADMINISTRADOR"],
+      "totpSecret": "E2eAdmin2TotpSecret0000000000001",
+      "backupCodes": ["ad201-aaaaa", "ad202-aaaaa", "ad203-aaaaa", "ad204-aaaaa", "ad205-aaaaa", "ad206-aaaaa", "ad207-aaaaa", "ad208-aaaaa", "ad209-aaaaa", "ad210-aaaaa"]
+    },
+    "suporte": {
+      "userId": "ce2eusersuporte0000000001",
+      "email": "hml.suporte@iezer.local",
+      "name": "Suporte Homologação",
+      "roles": ["SUPORTE"],
+      "totpSecret": "E2eSuporteTotpSecret000000000001",
+      "backupCodes": ["sup01-aaaaa", "sup02-aaaaa", "sup03-aaaaa", "sup04-aaaaa", "sup05-aaaaa", "sup06-aaaaa", "sup07-aaaaa", "sup08-aaaaa", "sup09-aaaaa", "sup10-aaaaa"]
+    },
+    "implantacao": {
+      "userId": "ce2euserimplantacao000001",
+      "email": "hml.implantacao@iezer.local",
+      "name": "Implantação Homologação",
+      "roles": ["IMPLANTACAO"],
+      "totpSecret": "E2eImplantTotpSecret000000000001",
+      "backupCodes": ["imp01-aaaaa", "imp02-aaaaa", "imp03-aaaaa", "imp04-aaaaa", "imp05-aaaaa", "imp06-aaaaa", "imp07-aaaaa", "imp08-aaaaa", "imp09-aaaaa", "imp10-aaaaa"]
+    }
+  },
+  "church": {
+    "pastorA": { "userId": "ce2euserpastora0000000001", "person": "pastorA", "email": "hml.pastor.a@iezer.local", "org": "alfa", "profile": "PASTOR", "twoFactor": "otp" },
+    "secretarioA": { "userId": "ce2eusersecretarioa000001", "person": "secretarioA", "email": "hml.secretario.a@iezer.local", "org": "alfa", "profile": "SECRETARIO" },
+    "tesoureiroA": { "userId": "ce2eusertesoureiroa000001", "person": "tesoureiroHml", "email": "hml.tesoureiro.a@iezer.local", "org": "alfa", "profile": "TESOUREIRO" },
+    "secretarioNorte": { "userId": "ce2eusersecretarionorte01", "person": "secretarioNorte", "email": "hml.secretario.norte@iezer.local", "org": "alfaNorte", "profile": "SECRETARIO" }
+  },
+  "accountOwner": { "alfa": "pastorA" },
+  "invites": {
+    "pastorTitular": { "id": "ce2einvitepastortitular01", "person": "pastorTitular", "email": "hml.pastor@iezer.local", "org": "alfa", "profile": "PASTOR", "token": "e2e-convite-pastor-titular-00000000000000000001", "accountOwner": false },
+    "pastorB": { "id": "ce2einvitepastorb00000001", "person": "pastorB", "email": "hml.pastor.b@iezer.local", "org": "beta", "profile": "PASTOR", "token": "e2e-convite-pastor-b-0000000000000000000000001", "accountOwner": true }
+  },
+  "people": {
+    "pastorA": { "id": "ce2epespastora00000000001", "name": "Pastor A", "org": "alfa", "bond": "MEMBRO", "sex": "MASCULINO", "email": "hml.pastor.a@iezer.local", "incomplete": true },
+    "secretarioA": { "id": "ce2epessecretarioa0000001", "name": "Secretário A", "org": "alfa", "bond": "MEMBRO", "sex": "MASCULINO", "email": "hml.secretario.a@iezer.local" },
+    "secretarioNorte": { "id": "ce2epessecretarionorte001", "name": "Secretário Norte", "org": "alfaNorte", "bond": "MEMBRO", "sex": "MASCULINO", "email": "hml.secretario.norte@iezer.local" },
+    "pastorTitular": { "id": "ce2epespastortitular00001", "name": "Pastor Titular", "org": "alfa", "bond": "MEMBRO", "sex": "MASCULINO", "email": "hml.pastor@iezer.local" },
+    "pastorB": { "id": "ce2epespastorb00000000001", "name": "Pastor B", "org": "beta", "bond": "MEMBRO", "sex": "MASCULINO", "email": "hml.pastor.b@iezer.local" },
+
+    "ana": { "id": "ce2epesanasouza000000001", "name": "Ana Souza", "org": "alfa", "bond": "MEMBRO", "sex": "FEMININO", "birthDate": "1982-07-20", "maritalStatus": "CASADO", "mobilePhone": "5511988880002" },
+    "carlos": { "id": "ce2epescarlossouza0000001", "name": "Carlos Souza", "org": "alfa", "bond": "MEMBRO", "sex": "MASCULINO", "birthDate": "1980-03-15", "maritalStatus": "CASADO", "mobilePhone": "5511988880001" },
+    "pedro": { "id": "ce2epespedrosouza0000001", "name": "Pedro Souza", "org": "alfa", "bond": "CONGREGADO", "sex": "MASCULINO", "ageYears": 22, "mobilePhone": "5511988880003" },
+    "lia": { "id": "ce2epesliasouza000000001", "name": "Lia Souza", "org": "alfa", "bond": "CONGREGADO", "sex": "FEMININO", "ageYears": 10, "consent": { "by": "carlos", "method": "PAPEL" } },
+    "teo": { "id": "ce2epesteosouza000000001", "name": "Téo Souza", "org": "alfa", "bond": "VISITANTE", "sex": "MASCULINO", "ageYears": 6, "consent": { "by": "ana", "method": "PAPEL" } },
+    "rita": { "id": "ce2epesritalima000000001", "name": "Rita Lima", "org": "alfa", "bond": "VISITANTE", "sex": "FEMININO", "birthDate": "1975-11-02", "mobilePhone": "5511988880005" },
+    "visitanteUm": { "id": "ce2epesvisitanteum000001", "name": "Visitante Um", "org": "alfaNorte", "bond": "VISITANTE", "sex": "MASCULINO", "birthDate": "2000-05-05", "mobilePhone": "5511988880007" },
+    "helena": { "id": "ce2epeshelenasouza000001", "name": "Helena Souza", "org": "alfa", "bond": "VISITANTE", "sex": "FEMININO", "birthDate": "1955-01-10", "mobilePhone": "5511988880006" },
+
+    "tesoureiroHml": { "id": "ce2epestesoureiroa0000001", "name": "Tesoureiro HML", "org": "alfa", "bond": "MEMBRO", "sex": "MASCULINO", "birthDate": "1978-09-09", "email": "hml.tesoureiro.a@iezer.local", "mobilePhone": "5571999999901" },
+    "criancaTeste": { "id": "ce2epescriancateste00001", "name": "Criança Teste", "org": "alfa", "bond": "VISITANTE", "sex": "FEMININO", "ageYears": 8, "consent": { "by": "tesoureiroHml", "method": "PAPEL" } },
+    "importadoCrianca": { "id": "ce2epesimportadocrianca01", "name": "Importado Criança", "org": "alfa", "bond": "VISITANTE", "sex": "MASCULINO", "ageYears": 9, "consent": { "by": "tesoureiroHml", "method": "PLANILHA" } },
+
+    "visitanteSede": { "id": "ce2epesvisitantesede00001", "name": "Visitante Sede", "org": "alfa", "bond": "MEMBRO", "sex": "FEMININO", "mobilePhone": "5511988880010", "promotedFrom": "VISITANTE" },
+    "duplicadoTeste": { "id": "ce2epesduplicadoteste0001", "name": "Duplicado Teste", "org": "alfa", "bond": "VISITANTE", "sex": "MASCULINO", "mobilePhone": "5571999999901" },
+    "importadoDuplicado": { "id": "ce2epesimportadoduplic001", "name": "Importado Duplicado", "org": "alfa", "bond": "VISITANTE", "sex": "MASCULINO", "cpf": "14022026103", "mobilePhone": "5511988880011" },
+    "importadoCerto": { "id": "ce2epesimportadocerto0001", "name": "Importado Certo", "org": "alfa", "bond": "VISITANTE", "sex": "FEMININO", "mobilePhone": "5511988880012" },
+    "importadoGoogle": { "id": "ce2epesimportadogoogle001", "name": "Importado Google", "org": "alfa", "bond": "NOVO_CONVERTIDO", "sex": "MASCULINO", "cpf": "14022026286", "mobilePhone": "5511988880013", "incomplete": true }
+  },
+  "families": {
+    "souza": {
+      "id": "ce2efamsouza000000000001",
+      "name": "Família Souza",
+      "org": "alfa",
+      "address": { "postalCode": "01001000", "street": "Praça da Sé", "number": "100", "district": "Sé", "city": "São Paulo", "state": "SP" },
+      "members": [
+        { "person": "ana", "role": "CONJUGE" },
+        { "person": "carlos", "role": "CONJUGE" },
+        { "person": "pedro", "role": "FILHO" },
+        { "person": "lia", "role": "FILHO" },
+        { "person": "teo", "role": "FILHO" },
+        { "person": "rita", "role": "OUTRO" },
+        { "person": "visitanteUm", "role": "FILHO" }
+      ]
+    },
+    "hml": {
+      "id": "ce2efamhml00000000000001",
+      "name": "Família HML",
+      "org": "alfa",
+      "address": { "postalCode": "01310100", "street": "Avenida Paulista", "number": "1000", "district": "Bela Vista", "city": "São Paulo", "state": "SP" },
+      "members": [
+        { "person": "tesoureiroHml", "role": "RESPONSAVEL" },
+        { "person": "criancaTeste", "role": "FILHO" },
+        { "person": "importadoCrianca", "role": "FILHO" }
+      ]
+    }
+  },
+  "relations": [
+    { "type": "CONJUGE", "a": "ana", "b": "carlos" },
+    { "type": "PAI_MAE", "parent": "ana", "child": "pedro" },
+    { "type": "PAI_MAE", "parent": "carlos", "child": "pedro" },
+    { "type": "PAI_MAE", "parent": "ana", "child": "lia" },
+    { "type": "PAI_MAE", "parent": "carlos", "child": "lia" },
+    { "type": "PAI_MAE", "parent": "ana", "child": "teo" },
+    { "type": "PAI_MAE", "parent": "ana", "child": "visitanteUm" },
+    { "type": "PAI_MAE", "parent": "carlos", "child": "visitanteUm" },
+    { "type": "PAI_MAE", "parent": "helena", "child": "carlos" },
+    { "type": "PAI_MAE", "parent": "tesoureiroHml", "child": "criancaTeste" },
+    { "type": "PAI_MAE", "parent": "tesoureiroHml", "child": "importadoCrianca" }
+  ],
+  "finance": {
+    "bankAccount": { "id": "ce2ebankcaixa00000000001", "bankName": "Caixa interno", "accountName": "Caixa da sede", "org": "alfa" },
+    "categories": {
+      "dizimos": { "id": "ce2ecatdizimos0000000001", "name": "Dízimos", "org": "alfa" },
+      "ofertas": { "id": "ce2ecatofertas0000000001", "name": "Ofertas", "org": "alfa" }
+    },
+    "receivables": {
+      "dizimoCarlos": { "id": "ce2erecdizimocarlos00001", "description": "Dízimo", "source": "Dízimo", "category": "dizimos", "person": "carlos", "amount": "100.00", "dueDate": "2026-11-19", "receivedAt": "2026-11-19", "org": "alfa" },
+      "dizimoImportadoCerto": { "id": "ce2erecdizimocerto000001", "description": "Dízimo", "source": "Dízimo", "category": "dizimos", "person": "importadoCerto", "amount": "300.00", "dueDate": "2026-11-26", "org": "alfa" },
+      "ofertaImportadoDuplicado": { "id": "ce2erecofertaduplic00001", "description": "Oferta", "source": "Oferta", "category": "ofertas", "person": "importadoDuplicado", "amount": "200.00", "dueDate": "2026-11-12", "receivedAt": "2026-11-12", "org": "alfa" }
+    }
+  },
+  "fixtures": {
+    "modeloPessoasAlfa": "modelo-pessoas-alfa-2026-11-19.xlsx"
+  }
+}

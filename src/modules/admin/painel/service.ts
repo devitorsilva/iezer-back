@@ -1,3 +1,4 @@
+import { env } from "../../../config/env.js";
 import type { HealthChurchRow, HealthRepository } from "./repository.js";
 
 // Prazos dos alertas (RF-BO43), em dias.
@@ -7,8 +8,8 @@ export const HEALTH_THRESHOLDS = {
   withoutAccessDays: 30,
 } as const;
 
-// Consultas agregadas com cache de poucos minutos (RT-BB09).
-const CACHE_TTL_MS = 2 * 60 * 1000;
+// Consultas agregadas com cache de poucos minutos (RT-BB09). Os testes automáticos usam 0.
+const CACHE_TTL_MS = env.HEALTH_CACHE_SECONDS * 1000;
 
 // Nomes por cartão; a contagem é sempre a total.
 const CHURCHES_PER_ALERT = 50;

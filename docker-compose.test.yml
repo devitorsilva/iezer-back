@@ -1,0 +1,20 @@
+# Banco só de testes automáticos (Playwright no iezer-front). Nunca aponte para o Supabase.
+# Subir: npm run test:db:up   Derrubar e apagar: npm run test:db:down
+services:
+  postgres-test:
+    image: postgres:17.0
+    container_name: iezer-postgres-test
+    environment:
+      POSTGRES_USER: iezer
+      POSTGRES_PASSWORD: iezer
+      POSTGRES_DB: iezer_test
+    ports:
+      - "54329:5432"
+    # Dados descartáveis em tmpfs: `npm run test:db:reset` recria o container e o banco nasce vazio.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iezer -d iezer_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
