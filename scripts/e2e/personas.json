@@ -1,5 +1,5 @@
 {
-  "$comment": "Dados fixos do banco de testes, conforme docs/homologacao-minima.md › Dados de teste. Lido pelo seed (scripts/e2e/seed.ts) e pelos testes do iezer-front (e2e/support/personas.ts). IDs no formato cuid. Só de teste: nunca use estes segredos fora do banco iezer_test.",
+  "$comment": "Dados fixos do banco de testes, conforme docs/homologacao-minima.md › Dados de teste. Como no banco de dev, Pedro e Lia são Filho no domicílio sem pais registrados (A45); Téo e Visitante Um têm. Lido pelo seed (scripts/e2e/seed.ts) e pelos testes do iezer-front (e2e/support/personas.ts). IDs no formato cuid. Só de teste: nunca use estes segredos fora do banco iezer_test.",
   "password": "Ezer#Homolog-7Kq2v",
   "orgs": {
     "alfa": { "id": "ce2eorgalfa00000000000001", "name": "Igreja Homologação Alfa", "slug": "igreja-homologacao-alfa", "cnpj": "14022026000145", "status": "ATIVA" },
@@ -108,10 +108,6 @@
   },
   "relations": [
     { "type": "CONJUGE", "a": "ana", "b": "carlos" },
-    { "type": "PAI_MAE", "parent": "ana", "child": "pedro" },
-    { "type": "PAI_MAE", "parent": "carlos", "child": "pedro" },
-    { "type": "PAI_MAE", "parent": "ana", "child": "lia" },
-    { "type": "PAI_MAE", "parent": "carlos", "child": "lia" },
     { "type": "PAI_MAE", "parent": "ana", "child": "teo" },
     { "type": "PAI_MAE", "parent": "ana", "child": "visitanteUm" },
     { "type": "PAI_MAE", "parent": "carlos", "child": "visitanteUm" },
