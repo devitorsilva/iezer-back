@@ -143,6 +143,8 @@ export const personas: Personas = JSON.parse(readFileSync(new URL("./personas.js
 const ADMISSION_DATE = parseCivilDate("2015-01-01");
 const BOND_SINCE = parseCivilDate("2024-01-01");
 const PROMOTED_AT = parseCivilDate("2026-11-06");
+// Chave de permissão fora do catálogo deste código (A69).
+const FOREIGN_PERMISSION_KEY = "agenda.ver";
 
 const sedeOf = (org: OrgKey): OrgKey => personas.orgs[org].parent ?? org;
 const orgId = (org: OrgKey) => personas.orgs[org].id;
@@ -249,6 +251,14 @@ async function seedOrganizations() {
       await seedChurchLists(tx, orgId(key));
     });
   }
+
+  // A69: o banco compartilhado tem chaves de outro catálogo (branch da Agenda) no perfil Pastor. O seed
+  // reproduz isso na Alfa para o teste de que o perfil continua salvando e preserva a chave.
+  const pastorProfile = await prisma.accessProfile.findUniqueOrThrow({
+    where: { organizationId_factoryKey: { organizationId: orgId("alfa"), factoryKey: "PASTOR" } },
+    select: { id: true },
+  });
+  await prisma.accessProfilePermission.create({ data: { profileId: pastorProfile.id, permissionKey: FOREIGN_PERMISSION_KEY } });
 
   // Na Alfa, o Pastor A já conferiu as congregações (sai do checklist de primeiro acesso).
   await prisma.organization.update({ where: { id: orgId("alfa") }, data: { congregationsReviewedAt: new Date() } });

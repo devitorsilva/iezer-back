@@ -11,13 +11,21 @@ export class AccessProfileNotFoundError extends Error {
   }
 }
 
+// Chaves gravadas que não estão no catálogo deste código (ex.: banco compartilhado com o branch da
+// Agenda, A69). Não aparecem na API nem no resumo, e ficam gravadas quando o perfil é salvo.
+const foreignKeys = (profile: AccessProfileWithPermissions) =>
+  profile.permissions.map(({ permissionKey }) => permissionKey).filter((key) => !isPermissionKey(key));
+
 function mapProfile(profile: AccessProfileWithPermissions) {
   return {
     id: profile.id,
     name: profile.name,
     description: profile.description,
     factoryKey: profile.factoryKey,
-    permissions: profile.permissions.map(({ permissionKey }) => permissionKey).sort(),
+    permissions: profile.permissions
+      .map(({ permissionKey }) => permissionKey)
+      .filter((key): boolean => isPermissionKey(key))
+      .sort(),
     // Usuários distintos (RF-PF01) e convites pendentes que também usam o perfil.
     userCount: new Set(profile.assignments.map(({ userId }) => userId)).size,
     inviteCount: new Set(profile.inviteAssignments.map(({ inviteId }) => inviteId)).size,
@@ -71,11 +79,13 @@ export class AccessProfileService {
   }
 
   async update(context: RequestContext, id: string, input: AccessProfileBody) {
-    const data = this.prepare(input);
-
     return runGuarded(context.actor, context.churchId, async (tx, audit) => {
       const profile = await this.repository.findById(id, context.churchId, tx);
       if (!profile) throw new AccessProfileNotFoundError();
+
+      // Chaves de outro catálogo já gravadas: aceitas se vierem (front antigo) e sempre preservadas.
+      const kept = foreignKeys(profile);
+      const data = this.prepare(input, kept);
 
       const before = mapProfile(profile);
       assertCanChangeKeys(data.permissions.filter((key) => !before.permissions.includes(key)), context.permissions);
@@ -87,7 +97,7 @@ export class AccessProfileService {
 
       if (await this.repository.nameTaken(context.churchId, data.name, id, tx)) throw nameTakenError();
 
-      await this.repository.update(id, data, tx);
+      await this.repository.update(id, { ...data, permissions: [...data.permissions, ...kept] }, tx);
       const after = mapProfile((await this.repository.findById(id, context.churchId, tx))!);
 
       await audit({
@@ -199,9 +209,11 @@ export class AccessProfileService {
     });
   }
 
-  // Grupos inteiros e dependências incluídas; chave desconhecida é erro do cliente.
-  private prepare(input: AccessProfileBody) {
-    const { permissions, unknown } = normalizePermissions(input.permissions);
+  // Grupos inteiros e dependências incluídas; chave desconhecida é erro do cliente, menos as de outro
+  // catálogo que o perfil já tinha (`kept`), que o update preserva à parte.
+  private prepare(input: AccessProfileBody, kept: string[] = []) {
+    const { permissions, unknown: allUnknown } = normalizePermissions(input.permissions);
+    const unknown = allUnknown.filter((key) => !kept.includes(key));
 
     if (unknown.length) {
       throw new AppError(400, "UNKNOWN_PERMISSION", `Permissão desconhecida: ${unknown.join(", ")}.`, {
