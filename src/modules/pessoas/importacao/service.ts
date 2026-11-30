@@ -6,7 +6,7 @@ import { AppError } from "../../../lib/errors.js";
 import { createId } from "../../../lib/ids.js";
 import { normalizeSearchText, slugify } from "../../../lib/text.js";
 import { describeMissing, familyNameFor, GUARDIAN_ROLES, isGuardianMember, isMinor, missingFields } from "../pessoas/rules.js";
-import { CONSENT_TEXT_VERSION, initialBondSince, isUniqueViolation, similarNames } from "../pessoas/service.js";
+import { CONSENT_TEXT_VERSION, defaultFirstVisitDate, initialBondSince, isUniqueViolation, similarNames } from "../pessoas/service.js";
 import {
   BOND_LABELS,
   buildTemplate,
@@ -198,6 +198,7 @@ export class ImportService {
       const fields = { ...row.fields };
       if (row.guardianRef && !fields.postalCode && !fields.street) Object.assign(fields, guardianAddress(row.guardianRef));
       const bond = row.bond!;
+      fields.firstVisitDate = defaultFirstVisitDate(bond, fields.firstVisitDate) ?? undefined;
       const data: Prisma.PersonCreateManyInput = {
         ...fields,
         id,

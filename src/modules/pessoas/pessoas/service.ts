@@ -64,6 +64,12 @@ const CONTACT_FIELDS = ["mobilePhone", "secondaryPhone", "email", ...FAMILY_SHAR
 
 const PERSON_BONDS: PersonBond[] = ["VISITANTE", "NOVO_CONVERTIDO", "CONGREGADO", "MEMBRO", "MEMBRO_EM_FORMACAO"];
 
+// Visitante sem data da primeira visita entra com a do cadastro, editável depois (A51): o indicador
+// "Visitantes recentes" conta por ela, e o cadastro rápido não pede a data.
+export function defaultFirstVisitDate(bond: PersonBond, firstVisitDate?: Date | null) {
+  return bond === "VISITANTE" && !firstVisitDate ? parseCivilDate(todayCivil()) : (firstVisitDate ?? null);
+}
+
 // Desde quando a pessoa está no vínculo: a data que o define, ou hoje.
 export function initialBondSince(
   bond: PersonBond,
@@ -356,6 +362,7 @@ export class PersonService {
       ...fields
     } = payload;
     const organizationId = this.resolveCreateOrganization(context, requestedOrganizationId);
+    fields.firstVisitDate = defaultFirstVisitDate(bond, fields.firstVisitDate);
     const minor = isMinor(fields.birthDate);
     const needsGuardian = minor || bond === "MEMBRO_EM_FORMACAO";
 
@@ -640,6 +647,7 @@ export class PersonService {
         name: guardian.name,
         bond,
         bondSince: initialBondSince(bond, {}),
+        firstVisitDate: defaultFirstVisitDate(bond),
         mobilePhone: guardian.mobilePhone,
         mobileIsWhatsapp: guardian.mobileIsWhatsapp,
         email: guardian.email,
