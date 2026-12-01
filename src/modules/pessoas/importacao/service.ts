@@ -363,7 +363,17 @@ export class ImportService {
         consentsData.push(consent);
         auditEntries.push(
           entry("registrar_consentimento", "PersonConsent", consent.id, {
-            after: { ...consent, givenAt: formatCivilDate(consent.givenAt) },
+            after: {
+              ...consent,
+              givenAt: formatCivilDate(consent.givenAt),
+              // A58: no Histórico, "Dado por" com o nome (o id é técnico).
+              givenByName:
+                consent.givenByPersonId && row.guardianRef
+                  ? row.guardianRef.kind === "base"
+                    ? row.guardianRef.person.name
+                    : (byLine.get(row.guardianRef.line)?.name ?? null)
+                  : null,
+            },
           }),
         );
       }

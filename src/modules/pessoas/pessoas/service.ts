@@ -442,7 +442,12 @@ export class PersonService {
             },
             tx,
           );
-          await audit(auditEntry("registrar_consentimento", organizationId, "PersonConsent", record.id, { after: record }));
+          const givenByName = !minor ? null : (guardianPerson?.name ?? familyGuardian?.person.name ?? null);
+          await audit(
+            auditEntry("registrar_consentimento", organizationId, "PersonConsent", record.id, {
+              after: { ...record, givenByName },
+            }),
+          );
         }
 
         const person = mapDetail(

@@ -228,6 +228,7 @@ const FIELD_LABELS: Record<string, string> = {
   notes: "Observações",
   // Observação de uma ação do ciclo de vida (A48).
   observacao: "Observação",
+  givenByName: "Dado por",
   postalCode: "CEP",
   street: "Logradouro",
   number: "Número",
@@ -490,6 +491,9 @@ export function describeChanges(before: unknown, after: unknown): AuditChange[] 
   for (const key of keys) {
     if (HIDDEN_FIELDS.has(key)) continue;
     if (key.endsWith("Id") && keys.includes(`${key.slice(0, -2)}Name`)) continue;
+    // A58: id sem rótulo próprio é técnico (personId, givenByPersonId, recordedByUserId…); o nome vem
+    // em outro campo quando importa (ex.: givenByName, "Dado por").
+    if (/Ids?$/.test(key) && !FIELD_LABELS[key]) continue;
 
     const oldValue = beforeRecord?.[key];
     const newValue = afterRecord?.[key];
