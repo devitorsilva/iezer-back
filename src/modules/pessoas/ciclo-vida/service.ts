@@ -143,7 +143,17 @@ export class LifecycleService {
       const changes = Object.fromEntries(
         Object.entries(fields).filter(([, value]) => value !== undefined),
       ) as Partial<typeof fields>;
-      if (changes.admissionMethodId) await this.assertListItem(context, changes.admissionMethodId, "FORMA_ADMISSAO", tx);
+      if (changes.admissionMethodId) {
+        const method = await this.assertListItem(context, changes.admissionMethodId, "FORMA_ADMISSAO", tx);
+        // A47: forma de admissão que inclui batismo (ex.: "Profissão de fé e batismo") marca Batizado,
+        // com a data de admissão quando o batismo ainda não tem data.
+        if (normalizeSearchText(method.name).includes("batismo") && !existing.isBaptized) {
+          Object.assign(changes, {
+            isBaptized: true,
+            ...(existing.baptismDate ? {} : { baptismDate: changes.admissionDate ?? date }),
+          });
+        }
+      }
 
       const current = requirementInput(existing);
       const before = new Set(missingFields(current));
@@ -394,5 +404,6 @@ export class LifecycleService {
   private async assertListItem(context: RequestContext, id: string, type: ChurchListType, db: Db) {
     const item = await this.lists.findActiveItem(id, context.churchId, type, db);
     if (!item) throw new AppError(400, "INVALID_REFERENCE", "Item não encontrado nas listas da igreja.");
+    return item;
   }
 }
