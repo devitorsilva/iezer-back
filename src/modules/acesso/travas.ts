@@ -89,7 +89,9 @@ export function assertCanChangeKeys(
   for (const key of keys) {
     if (isPermissionKey(key) && getPermission(key).protected && !actorPermissions.has(key)) {
       const verb = mode === "conceder" ? "concedê-la" : "retirá-la";
-      throw new AppError(403, "PROTECTED_PERMISSION", `Só quem já tem a permissão "${getPermission(key).name}" pode ${verb}.`);
+      throw new AppError(403, "PROTECTED_PERMISSION", `Só quem já tem a permissão "${getPermission(key).name}" pode ${verb}.`, {
+        permission: key,
+      });
     }
   }
 }
@@ -135,6 +137,8 @@ export function assertNotLastAdmin(before: ProtectedSnapshot, after: ProtectedSn
       409,
       "LAST_ADMIN",
       "A igreja ficaria sem ninguém com \"Gerenciar perfis de acesso\". Dê essa permissão a outra pessoa antes.",
+      // A70: a tela mostra a mensagem junto desta permissão.
+      { permission: ADMIN_PERMISSION },
     );
   }
 }
