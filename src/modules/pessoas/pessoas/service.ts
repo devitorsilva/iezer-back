@@ -357,6 +357,7 @@ export class PersonService {
       family: familyRef,
       useFamilyAddress,
       guardianIsParent,
+      coParentId,
       organizationId: requestedOrganizationId,
       bond,
       ...fields
@@ -424,6 +425,13 @@ export class PersonService {
         if (guardianPerson) await this.linkToGuardianFamily(created, guardianPerson, tx, audit);
         if (guardianPerson && guardianIsParent) {
           await this.relations.linkParent(context, guardianPerson, created, created, tx, audit);
+          // A43: "Filho também de [cônjuge]?". Só o cônjuge registrado que mora no domicílio do responsável.
+          if (coParentId) {
+            const household = guardianFamily?.members.some((member) => member.personId === coParentId) ?? false;
+            const coParent = household ? await this.relations.findSpouse(guardianPerson.id, coParentId, tx) : null;
+            if (!coParent) throw invalidReference("O cônjuge não está registrado no domicílio do responsável.");
+            await this.relations.linkParent(context, coParent, created, created, tx, audit);
+          }
         }
         if (family) await this.joinFamily(family, created, familyRef!.role, tx, audit);
 

@@ -1193,7 +1193,7 @@ Ver: Suporte e Administrador iEzer. Criar, editar, publicar, encerrar e apagar: 
 
 ### Alterados
 
-- `POST /pessoas`: `guardianIsParent: true` (só com `guardian`) liga a pessoa nova ao responsável como pai/mãe (o "Cadastrar filho"), na mesma transação e com as mesmas regras.
+- `POST /pessoas`: `guardianIsParent: true` (só com `guardian`) liga a pessoa nova ao responsável como pai/mãe (o "Cadastrar filho"), na mesma transação e com as mesmas regras. `coParentId` (só com `guardianIsParent`; A43, "Filho também de [cônjuge]") liga também o cônjuge registrado do responsável que mora no mesmo domicílio; outro id: 400 `INVALID_REFERENCE`.
 - `FamilyMember` ganha `parentIds` (pais registrados que moram no domicílio) e `spouseId` (cônjuge registrado no domicílio, ou `null`), para o texto "filho de…" usar o parentesco real.
 - `DELETE /pessoas/:id`: parentes contam como vínculo (`links` com `relatives`, 409 `PERSON_HAS_LINKS`). Desligamento e falecimento não mexem no parentesco (RF-F14).
 

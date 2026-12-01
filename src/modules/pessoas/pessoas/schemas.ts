@@ -141,12 +141,17 @@ export const personCreateSchema = z.object({
   useFamilyAddress: z.boolean().optional(),
   // RF-F13: "Cadastrar filho" liga a criança ao responsável também como pai/mãe (parentesco).
   guardianIsParent: z.boolean().optional(),
+  // A43: "Filho também de [cônjuge]?": o cônjuge registrado do responsável, no mesmo domicílio.
+  coParentId: id,
 }).refine((value) => !(value.guardian && value.family), {
   message: "Informe o responsável ou a família, não os dois.",
   path: ["family"],
 }).refine((value) => !value.guardianIsParent || value.guardian, {
   message: "Informe o responsável.",
   path: ["guardianIsParent"],
+}).refine((value) => !value.coParentId || value.guardianIsParent, {
+  message: "O outro pai ou mãe só entra junto com o responsável como pai ou mãe.",
+  path: ["coParentId"],
 });
 
 export const personUpdateSchema = z.object({

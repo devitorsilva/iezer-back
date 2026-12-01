@@ -165,6 +165,15 @@ export class PersonRelationService {
     await audit(relationAudit("adicionar_parente", auditedPerson, relation, { after: snapshot(relation) }));
   }
 
+  // O cônjuge registrado `spouseId` de `personId`, ou null (A43: filho também do cônjuge).
+  async findSpouse(personId: string, spouseId: string, db: Db) {
+    const relation = (await this.repository.listSpouses(personId, db)).find((item) =>
+      item.personId === personId ? item.relativeId === spouseId : item.personId === spouseId,
+    );
+    if (!relation) return null;
+    return relation.personId === personId ? relation.relative : relation.person;
+  }
+
   // Um cônjuge por pessoa; o falecido não conta (RF-F11).
   private async linkSpouses(
     context: RequestContext,
