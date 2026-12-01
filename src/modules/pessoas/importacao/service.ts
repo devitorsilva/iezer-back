@@ -217,6 +217,7 @@ export class ImportService {
       ) as Partial<ImportFields>;
     };
 
+    const fileName = payload.nomeArquivo ?? "planilha.xlsx";
     const peopleData: Prisma.PersonCreateManyInput[] = [];
     const auditEntries: AuditEntry[] = [];
     const entry = (
@@ -251,11 +252,14 @@ export class ImportService {
         searchName: normalizeSearchText(`${row.name} ${fields.preferredName ?? ""}`),
       };
       peopleData.push(data);
-      auditEntries.push(
-        entry("criar", "Person", id, {
+      // A55: um evento por pessoa, "Criada pela importação de <arquivo>", com os campos (o nome do arquivo
+      // vai na descrição e entra no título).
+      auditEntries.push({
+        ...entry("criar_importacao", "Person", id, {
           after: { ...personSnapshot(data, methodNames), organizationName: analysis.organizationName, status: "ATIVO" },
         }),
-      );
+        description: fileName,
+      });
     }
 
     const personUpdates: { id: string; data: Prisma.PersonUncheckedUpdateInput }[] = [];
@@ -285,13 +289,14 @@ export class ImportService {
       const before = Object.fromEntries(
         Object.keys(changes).map((key) => [key, existing[key as keyof BasePerson] ?? null]),
       );
-      auditEntries.push(
-        entry("editar", "Person", existing.id, {
+      auditEntries.push({
+        ...entry("atualizar_importacao", "Person", existing.id, {
           organizationId: existing.organizationId,
           before: personSnapshot(before, methodNames),
           after: personSnapshot(changes as Record<string, unknown>, methodNames),
         }),
-      );
+        description: fileName,
+      });
     }
 
     // Famílias: a criança entra na família do responsável, criada se ele ainda não tiver uma.
@@ -427,7 +432,6 @@ export class ImportService {
     };
 
     const importId = createId();
-    const fileName = payload.nomeArquivo ?? "planilha.xlsx";
     auditEntries.push({
       organizationId,
       module: "PESSOAS",
@@ -443,9 +447,9 @@ export class ImportService {
         declaration: IMPORT_DECLARATION,
         declarationVersion: IMPORT_DECLARATION_VERSION,
       },
-      personIds: report.flatMap((item) =>
-        (item.result === "criada" || item.result === "atualizada") && item.personId ? [item.personId] : [],
-      ),
+      // A55: o lote (totais, linhas recusadas, declaração) fica na Auditoria, fora do Histórico de cada
+      // pessoa, que já tem o próprio evento da importação.
+      personIds: [],
     });
 
     try {

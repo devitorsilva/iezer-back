@@ -126,6 +126,9 @@ export const ACTION_LABELS: Record<string, string> = {
   reativar: "Reativação",
   registrar_acompanhamento: "Acompanhamento registrado",
   importar: "Importação de planilha",
+  // A55: título completo com o arquivo no Histórico ("Criada pela importação de membros.xlsx").
+  criar_importacao: "Criada pela importação",
+  atualizar_importacao: "Atualizada pela importação",
   // Organização
   criar_igreja: "Igreja criada",
   completar_igreja: "Igreja completada",

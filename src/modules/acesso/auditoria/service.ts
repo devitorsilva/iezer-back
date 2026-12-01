@@ -37,6 +37,9 @@ function actorName(row: AuditRow) {
   return row.actorUser?.name ?? "Não identificado";
 }
 
+// A55: eventos de pessoa da importação levam o arquivo na descrição.
+const IMPORT_ACTIONS = new Set(["criar_importacao", "atualizar_importacao"]);
+
 function mapRow(row: AuditRow, targetLabels: Map<string, string>, personNames: Map<string, string>) {
   // Pessoa sem nome: registro apagado depois (o log sobrevive).
   const people = row.personIds.map((id) => ({ id, name: personNames.get(id) ?? null }));
@@ -57,7 +60,9 @@ function mapRow(row: AuditRow, targetLabels: Map<string, string>, personNames: M
     module: row.module,
     moduleLabel: MODULE_LABELS[row.module],
     action: row.action,
-    actionLabel: actionLabel(row.action),
+    actionLabel: IMPORT_ACTIONS.has(row.action) && row.description
+      ? `${actionLabel(row.action)} de ${row.description}`
+      : actionLabel(row.action),
     targetType: row.targetType,
     targetTypeLabel: screen ? (people[0]?.name ? screen : "Tela") : targetTypeLabel(row.targetType),
     targetId: row.targetId,
