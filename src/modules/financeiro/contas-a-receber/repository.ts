@@ -1,5 +1,6 @@
 import { Prisma, type Receivable } from "@prisma/client";
 import { prisma } from "../../../lib/prisma.js";
+import { settlementOnSave } from "../settlement.js";
 import type { ReceivablePayload, ReceivableQuery, ReceivableSettlementPayload } from "./schemas.js";
 
 const include = { category: true, person: true, settlementBankAccount: true } satisfies Prisma.ReceivableInclude;
@@ -71,7 +72,10 @@ export class ReceivableRepository {
   }
 
   create(payload: ReceivableCreatePayload, organizationId: string, db: Db = prisma): Promise<ReceivableWithCategory> {
-    return db.receivable.create({ data: { ...mapPayload(payload), organizationId }, include });
+    return db.receivable.create({
+      data: { ...mapPayload(payload), ...settlementOnSave(payload.status, "RECEBIDO", payload.amount, null), organizationId },
+      include,
+    });
   }
 
   async createMany(
@@ -80,7 +84,11 @@ export class ReceivableRepository {
     db: Db = prisma,
   ): Promise<ReceivableWithCategory[]> {
     const created = await db.receivable.createManyAndReturn({
-      data: payloads.map((payload) => ({ ...mapPayload(payload), organizationId })),
+      data: payloads.map((payload) => ({
+        ...mapPayload(payload),
+        ...settlementOnSave(payload.status, "RECEBIDO", payload.amount, null),
+        organizationId,
+      })),
       select: { id: true },
     });
 
@@ -91,8 +99,18 @@ export class ReceivableRepository {
     });
   }
 
-  update(id: string, payload: ReceivablePayload, db: Db = prisma): Promise<ReceivableWithCategory> {
-    return db.receivable.update({ where: { id }, data: mapPayload(payload), include });
+  // `existing`: a baixa atual, mantida quando a conta continua recebido (A64).
+  update(
+    id: string,
+    payload: ReceivablePayload,
+    db: Db = prisma,
+    existing: { settledAmount: Prisma.Decimal | null; settledAt: Date | null } | null = null,
+  ): Promise<ReceivableWithCategory> {
+    return db.receivable.update({
+      where: { id },
+      data: { ...mapPayload(payload), ...settlementOnSave(payload.status, "RECEBIDO", payload.amount, existing) },
+      include,
+    });
   }
 
   settle(id: string, payload: ReceivableSettlementPayload, db: Db = prisma): Promise<ReceivableWithCategory> {

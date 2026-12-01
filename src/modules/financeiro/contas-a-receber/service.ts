@@ -147,7 +147,7 @@ export class ReceivableService {
         categoryId: payload.categoryId,
       });
 
-      const updated = await this.repository.update(id, payload, tx);
+      const updated = await this.repository.update(id, payload, tx, existing);
       await audit(
         auditEntry("editar", existing.organizationId, id, {
           before: mapReceivable(existing),

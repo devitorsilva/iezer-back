@@ -123,8 +123,8 @@
     },
     "receivables": {
       "dizimoCarlos": { "id": "ce2erecdizimocarlos00001", "description": "Dízimo", "source": "Dízimo", "category": "dizimos", "person": "carlos", "amount": "100.00", "dueDate": "2026-11-19", "receivedAt": "2026-11-19", "org": "alfa" },
-      "dizimoImportadoCerto": { "id": "ce2erecdizimocerto000001", "description": "Dízimo", "source": "Dízimo", "category": "dizimos", "person": "importadoCerto", "amount": "300.00", "dueDate": "2026-11-26", "org": "alfa" },
-      "ofertaImportadoDuplicado": { "id": "ce2erecofertaduplic00001", "description": "Oferta", "source": "Oferta", "category": "ofertas", "person": "importadoDuplicado", "amount": "200.00", "dueDate": "2026-11-12", "receivedAt": "2026-11-12", "org": "alfa" }
+      "dizimoImportadoCerto": { "id": "ce2erecdizimocerto000001", "description": "Dízimo", "source": "Dízimo", "category": "dizimos", "person": "importadoCerto", "amount": "300.00", "dueDate": "2026-11-26", "receivedAt": "2026-11-26", "org": "alfa" },
+      "ofertaImportadoDuplicado": { "id": "ce2erecofertaduplic00001", "description": "Oferta", "source": "Oferta", "category": "ofertas", "person": "importadoDuplicado", "amount": "200.00", "dueDate": "2026-11-12", "receivedByEdit": true, "org": "alfa" }
     }
   },
   "fixtures": {

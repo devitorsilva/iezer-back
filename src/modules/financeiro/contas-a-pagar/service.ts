@@ -138,7 +138,7 @@ export class PayableService {
         categoryId: payload.categoryId,
       });
 
-      const updated = mapPayable(await this.repository.update(id, payload, tx));
+      const updated = mapPayable(await this.repository.update(id, payload, tx, existing));
       await audit(auditEntry("editar", existing.organizationId, id, { before: mapPayable(existing), after: updated }));
       return updated;
     });

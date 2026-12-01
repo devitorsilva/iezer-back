@@ -1,5 +1,6 @@
 import { Prisma, type Payable } from "@prisma/client";
 import { prisma } from "../../../lib/prisma.js";
+import { settlementOnSave } from "../settlement.js";
 import type { PayablePayload, PayableQuery, PayableSettlementPayload } from "./schemas.js";
 
 const include = { category: true, supplier: true, settlementBankAccount: true } satisfies Prisma.PayableInclude;
@@ -69,7 +70,10 @@ export class PayableRepository {
   }
 
   create(payload: PayableCreatePayload, organizationId: string, db: Db = prisma): Promise<PayableWithCategory> {
-    return db.payable.create({ data: { ...mapPayload(payload), organizationId }, include });
+    return db.payable.create({
+      data: { ...mapPayload(payload), ...settlementOnSave(payload.status, "PAGO", payload.amount, null), organizationId },
+      include,
+    });
   }
 
   async createMany(
@@ -78,7 +82,11 @@ export class PayableRepository {
     db: Db = prisma,
   ): Promise<PayableWithCategory[]> {
     const created = await db.payable.createManyAndReturn({
-      data: payloads.map((payload) => ({ ...mapPayload(payload), organizationId })),
+      data: payloads.map((payload) => ({
+        ...mapPayload(payload),
+        ...settlementOnSave(payload.status, "PAGO", payload.amount, null),
+        organizationId,
+      })),
       select: { id: true },
     });
 
@@ -89,8 +97,18 @@ export class PayableRepository {
     });
   }
 
-  update(id: string, payload: PayablePayload, db: Db = prisma): Promise<PayableWithCategory> {
-    return db.payable.update({ where: { id }, data: mapPayload(payload), include });
+  // `existing`: a baixa atual, mantida quando a conta continua pago (A64).
+  update(
+    id: string,
+    payload: PayablePayload,
+    db: Db = prisma,
+    existing: { settledAmount: Prisma.Decimal | null; settledAt: Date | null } | null = null,
+  ): Promise<PayableWithCategory> {
+    return db.payable.update({
+      where: { id },
+      data: { ...mapPayload(payload), ...settlementOnSave(payload.status, "PAGO", payload.amount, existing) },
+      include,
+    });
   }
 
   settle(id: string, payload: PayableSettlementPayload, db: Db = prisma): Promise<PayableWithCategory> {

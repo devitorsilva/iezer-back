@@ -117,6 +117,8 @@ interface ReceivableSpec {
   amount: string;
   dueDate: string;
   receivedAt?: string;
+  // A64: marcada "Recebida" pelo Editar, sem valor nem data da baixa (como no banco de dev).
+  receivedByEdit?: boolean;
   org: OrgKey;
 }
 
@@ -507,7 +509,9 @@ async function seedFinance() {
               settlementMethod: "Dinheiro",
               settlementBankAccountId: bankAccount.id,
             }
-          : { status: "PENDENTE" as const }),
+          : receivable.receivedByEdit
+            ? { status: "RECEBIDO" as const }
+            : { status: "PENDENTE" as const }),
       },
     });
   }
