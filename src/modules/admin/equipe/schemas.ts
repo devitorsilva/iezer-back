@@ -28,6 +28,9 @@ export const createTeamInviteSchema = z.object({
   roles: rolesField,
 });
 
+// A32: conferência de e-mail da equipe pelo formulário (mesma normalização do convite).
+export const teamEmailQuerySchema = z.object({ email: emailField });
+
 export const resendTeamInviteSchema = z
   .object({
     // false: só gera um link novo para "Copiar link" (o anterior deixa de valer).

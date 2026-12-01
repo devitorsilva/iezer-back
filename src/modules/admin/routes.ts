@@ -4,7 +4,7 @@ import { auth } from "../../lib/auth.js";
 import { withClientIp } from "../../lib/client-ip.js";
 import { prisma } from "../../lib/prisma.js";
 import { rateLimitByIp } from "../../lib/rate-limit.js";
-import { requireTeamSession } from "../../lib/team.js";
+import { isTeamEmail, requireTeamSession } from "../../lib/team.js";
 import { TEAM_TERMS_VERSION } from "../../lib/terms.js";
 import { internalAuditRoutes } from "./auditoria/routes.js";
 import { announcementRoutes } from "./avisos/routes.js";
@@ -13,7 +13,7 @@ import { churchAdminRoutes } from "./igrejas/routes.js";
 import { healthPanelRoutes } from "./painel/routes.js";
 import { supportRequestRoutes } from "./pedidos/routes.js";
 import { teamRoutes, teamService } from "./equipe/routes.js";
-import { acceptTeamInviteSchema, teamPasswordResetSchema, teamTokenParamsSchema } from "./equipe/schemas.js";
+import { acceptTeamInviteSchema, teamEmailQuerySchema, teamPasswordResetSchema, teamTokenParamsSchema } from "./equipe/schemas.js";
 
 // Back-office da equipe iEzer (RT-BB01): só conta da equipe, papel conferido por rota.
 export const adminRoutes: FastifyPluginAsync = async (app) => {
@@ -37,6 +37,13 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       // Equipe: 2FA sempre obrigatório e só pelo app autenticador (B2).
       twoFactor: { enabled: twoFactorEnabled && request.team.totpEnabled, required: true },
     };
+  });
+
+  // A32: o formulário confere ao sair do campo se o e-mail é da equipe (contas exclusivas, R2), antes
+  // do envio, que confere de novo. Só contas da equipe chegam aqui (requireTeamSession).
+  app.get("/emails/equipe", async (request) => {
+    const { email } = teamEmailQuerySchema.parse(request.query);
+    return { team: await isTeamEmail(email) };
   });
 
   app.post("/me/termo", async (request) =>

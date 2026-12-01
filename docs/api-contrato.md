@@ -881,6 +881,7 @@ Conta de igreja: 403 `TEAM_ACCOUNT_REQUIRED` ("Esta conta não tem acesso ao bac
 | --- | --- | --- | --- | --- |
 | GET | `/admin/me` | qualquer | — | `{ user: { id, name, email, lastLoginAt }, memberId, roles, terms: { version, accepted }, twoFactor: { enabled, required: true } }` |
 | POST | `/admin/me/termo` | qualquer | — | `{ version, accepted: true }` |
+| GET | `/admin/emails/equipe?email=` | qualquer | — | `{ team }`: o e-mail é de membro da equipe ou de convite da equipe válido (A32, conferência ao sair do campo; o envio confere de novo) |
 | GET | `/admin/equipe` | Administrador | — | `{ items: TeamItem[] }`: membros e convites pendentes (inclusive vencidos), por nome |
 | POST | `/admin/equipe/convites` | Administrador | `{ name, email, roles[] }` | 201 `{ invite: TeamItem, link, emailSent }` (72h, uso único). 409 `TEAM_MEMBER_EXISTS`, `CHURCH_USER_EMAIL`, `TEAM_INVITE_PENDING` |
 | POST | `/admin/equipe/convites/:id/reenviar` | Administrador | `{ sendEmail? }` | `{ invite, link, emailSent }`. Novo token e mais 72h. 409 `TEAM_INVITE_NOT_PENDING` |
