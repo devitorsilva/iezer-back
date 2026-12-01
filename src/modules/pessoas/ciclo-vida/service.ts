@@ -107,6 +107,11 @@ interface StatusChange {
 
 // Ciclo de vida (RF-V01 a RF-V04, RT-B02) e acompanhamento (RF-V06): cada ação grava um evento
 // na linha do tempo com autor, na mesma transação da mudança.
+// A observação digitada na ação (promover, inativar, transferir…) vai também para o Histórico (A48):
+// lá aparece como o campo "Observação" da alteração. A linha do tempo já a guarda no evento.
+const withNote = (after: Record<string, unknown>, note: string | null | undefined) =>
+  note ? { ...after, observacao: note } : after;
+
 export class LifecycleService {
   constructor(
     private readonly repository: LifecycleRepository,
@@ -189,7 +194,7 @@ export class LifecycleService {
       await audit(
         auditEntry("promover_vinculo", existing.organizationId, "Person", id, {
           before: mapDetail(existing, context.readOrganizationIds),
-          after: person,
+          after: withNote(person, note),
         }),
       );
       return { person, event: mapEvent(event), accessChange: null as AccessChange };
@@ -302,7 +307,7 @@ export class LifecycleService {
         await audit(
           auditEntry("transferir", existing.organizationId, "Person", id, {
             before: mapDetail(existing, context.readOrganizationIds),
-            after: person,
+            after: withNote(person, payload.note),
           }),
         );
         return { person, event: mapEvent(event), accessChange: null as AccessChange };
@@ -368,7 +373,7 @@ export class LifecycleService {
       await audit(
         auditEntry(change.action, existing.organizationId, "Person", id, {
           before: mapDetail(existing, context.readOrganizationIds),
-          after: person,
+          after: withNote(person, change.note),
         }),
       );
 

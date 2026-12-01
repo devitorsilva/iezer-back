@@ -226,6 +226,8 @@ const FIELD_LABELS: Record<string, string> = {
   originChurch: "Igreja de origem",
   cellName: "Célula",
   notes: "Observações",
+  // Observação de uma ação do ciclo de vida (A48).
+  observacao: "Observação",
   postalCode: "CEP",
   street: "Logradouro",
   number: "Número",
