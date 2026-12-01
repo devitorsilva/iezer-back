@@ -16,6 +16,7 @@ import {
   SUPPORT_WRITE_BLOCKED_PREFIXES,
   type SupportGrantAccess,
 } from "./support.js";
+import { logSupportDenial } from "./support-denial.js";
 import { TEAM_TERMS_VERSION, TERMS_VERSION } from "./terms.js";
 
 export interface AccessibleOrganization {
@@ -136,11 +137,12 @@ export async function resolveOrganization(request: FastifyRequest, reply: Fastif
 
   if (organizations.length === 0) {
     if (team) {
-      return reply.code(403).send({
-        statusCode: 403,
+      const denial = {
         code: "SUPPORT_NO_GRANT",
         message: "Não há pedido de acesso ativo para nenhuma igreja. Abra o modo suporte pelo back-office.",
-      });
+      };
+      logSupportDenial(request, null, denial);
+      return reply.code(403).send({ statusCode: 403, ...denial });
     }
 
     return reply.code(403).send({
@@ -155,6 +157,8 @@ export async function resolveOrganization(request: FastifyRequest, reply: Fastif
   const active = requestedId ? organizations.find((org) => org.id === requestedId) : organizations[0];
 
   if (!active || (allCongregations && active.type !== "SEDE")) {
+    // A75: organização fora dos pedidos ativos da equipe (sem igreja confiável: só na auditoria interna).
+    if (team) logSupportDenial(request, null, { code: "ORGANIZATION_FORBIDDEN", message: "Organização sem pedido de acesso ativo." });
     return reply.code(403).send({
       statusCode: 403,
       code: "ORGANIZATION_FORBIDDEN",
@@ -165,7 +169,10 @@ export async function resolveOrganization(request: FastifyRequest, reply: Fastif
   const support = active.support ?? null;
   if (support) {
     const denied = supportDenial(request, support);
-    if (denied) return reply.code(403).send({ statusCode: 403, ...denied });
+    if (denied) {
+      logSupportDenial(request, active.id, denied);
+      return reply.code(403).send({ statusCode: 403, ...denied });
+    }
   }
 
   request.access = {
@@ -220,6 +227,13 @@ export function requirePermission(...keys: [PermissionKey, ...PermissionKey[]]) 
     if (keys.some((key) => request.access.permissions.has(key))) return;
 
     const permission = getPermission(keys[0]);
+    // A75: no modo suporte, a permissão fora do escopo do pedido também é registrada.
+    if (request.access.support) {
+      logSupportDenial(request, request.access.organizationId, {
+        code: "PERMISSION_DENIED",
+        message: `Fora do escopo do pedido: "${permission.name}".`,
+      });
+    }
 
     return reply.code(403).send({
       statusCode: 403,
@@ -239,6 +253,12 @@ export function requireChurchPermission(key: PermissionKey) {
     if (church?.permissions.has(key)) return;
 
     const permission = getPermission(key);
+    if (request.access.support) {
+      logSupportDenial(request, request.access.organizationId, {
+        code: "PERMISSION_DENIED",
+        message: `Fora do escopo do pedido: "${permission.name}".`,
+      });
+    }
 
     return reply.code(403).send({
       statusCode: 403,

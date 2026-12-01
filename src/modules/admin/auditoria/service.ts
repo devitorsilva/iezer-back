@@ -15,7 +15,8 @@ const DATA_MODULES = new Set<ModuleKey>(["PESSOAS", "FINANCEIRO", "CADASTRO", "M
 const SUPPORT_READ = "suporte_ler";
 
 function redact(entry: AuditEntryDto, row: AuditRow) {
-  const isRead = row.action === SUPPORT_READ;
+  // Leitura e tentativa negada do suporte (A75): só o nome da tela, sem dados (B8).
+  const isRead = row.action === SUPPORT_READ || row.action === "suporte_negado";
   if (!isRead && !DATA_MODULES.has(row.module)) return { ...entry, peopleCount: entry.people.length, redacted: false };
 
   return {

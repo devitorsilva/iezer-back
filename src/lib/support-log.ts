@@ -1,16 +1,7 @@
-import type { ModuleKey } from "@prisma/client";
 import type { FastifyRequest } from "fastify";
 import { getRequestContext } from "./access.js";
 import { recordAudit } from "./audit.js";
-
-const MODULE_BY_PREFIX: [string, ModuleKey][] = [
-  ["/api/pessoas", "PESSOAS"],
-  ["/api/financeiro", "FINANCEIRO"],
-  ["/api/cadastro", "CADASTRO"],
-  ["/api/relatorios", "RELATORIOS"],
-  ["/api/acesso", "ACESSO"],
-  ["/api/organizacao", "CONFIGURACOES"],
-];
+import { moduleOfRoute } from "./support-denial.js";
 
 // Nome da tela de cada leitura, como aparece na Auditoria. Rota sem nome: a Auditoria mostra o módulo e
 // o endereço fica só na Descrição da exportação (A74).
@@ -62,9 +53,11 @@ const SCREEN_PATTERNS = Object.entries(SCREEN_LABELS)
 // Nome da tela a partir do endereço pedido. Serve também aos registros gravados antes dos nomes,
 // que guardaram "GET /api/...".
 export function screenLabel(description: string | null) {
-  if (!description?.startsWith("GET ")) return description;
+  // "GET /api/…" das leituras; "POST /api/…" etc. das tentativas negadas (A75).
+  const match = description?.match(/^(GET|HEAD|POST|PUT|PATCH|DELETE) (\S+)/);
+  if (!match) return description;
 
-  const path = description.slice(4).split("?")[0]!.replace(/(.)\/$/, "$1");
+  const path = match[2]!.split("?")[0]!.replace(/(.)\/$/, "$1");
   return SCREEN_LABELS[path] ?? SCREEN_PATTERNS.find(({ regex }) => regex.test(path))?.label ?? null;
 }
 
@@ -80,7 +73,7 @@ export async function logSupportRead(request: FastifyRequest) {
 
   await recordAudit(getRequestContext(request).actor, {
     organizationId: request.access.organizationId,
-    module: MODULE_BY_PREFIX.find(([prefix]) => route.startsWith(prefix))?.[1] ?? "CONFIGURACOES",
+    module: moduleOfRoute(route),
     action: "suporte_ler",
     targetType: "Rota",
     targetId: params.id ?? null,

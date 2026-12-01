@@ -82,6 +82,7 @@ export const ACTION_LABELS: Record<string, string> = {
   suporte_emergencia_aprovar: "Emergência do suporte aprovada",
   suporte_recuperar_admin: "Admin nomeado pelo suporte",
   suporte_ler: "Suporte abriu tela ou registro",
+  suporte_negado: "Tentativa negada do suporte",
   suporte_reenviar_convite: "Convite de admin reenviado pelo suporte",
   suporte_aprovar_iezer: "Pedido do suporte aprovado no iEzer",
   suporte_recusar_iezer: "Pedido do suporte recusado no iEzer",
@@ -272,6 +273,8 @@ const FIELD_LABELS: Record<string, string> = {
   termsVersion: "Versão dos termos",
   roles: "Papéis",
   twoFactorEnabled: "Verificação em duas etapas",
+  // Tentativa negada do suporte (A75).
+  motivo: "Motivo",
   // Redefinição de senha da equipe (A71).
   requiresCode: "Pede o código do app autenticador",
   withAuthenticatorCode: "Com o código do app autenticador",
