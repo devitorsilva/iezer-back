@@ -83,7 +83,11 @@ function groupAssignments(invite: InviteWithRelations) {
 
   return [...groups.values()]
     .sort((a, b) => Number(b.isSede) - Number(a.isSede) || a.organizationName.localeCompare(b.organizationName, "pt-BR"))
-    .map(({ organizationName, profiles }) => ({ organizationName, profiles }));
+    // A30: a sede marcada como na lista de Usuários ("Igreja Alfa (sede): Secretário").
+    .map(({ organizationName, isSede, profiles }) => ({
+      organizationName: isSede ? `${organizationName} (sede)` : organizationName,
+      profiles,
+    }));
 }
 
 function otherChurchError() {
