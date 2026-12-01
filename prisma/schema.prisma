@@ -167,6 +167,8 @@ enum PersonRelationType {
 // Eventos da linha do tempo (RF-V02): mudança de vínculo ou de situação, com data e autor.
 enum PersonEventType {
   PROMOCAO
+  // A49: volta a um estágio anterior, com motivo obrigatório.
+  CORRECAO_VINCULO
   INATIVACAO
   TRANSFERENCIA_INTERNA
   TRANSFERENCIA

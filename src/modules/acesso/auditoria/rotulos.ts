@@ -118,6 +118,7 @@ export const ACTION_LABELS: Record<string, string> = {
   adicionar_parente: "Parente adicionado",
   remover_parente: "Parente removido",
   promover_vinculo: "Mudança de estágio",
+  corrigir_vinculo: "Correção de estágio",
   inativar: "Inativação",
   transferir: "Transferência",
   desligar: "Desligamento",

@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { PersonBond, Prisma } from "@prisma/client";
 import { prisma } from "../../../lib/prisma.js";
 
 type Db = Prisma.TransactionClient;
@@ -20,6 +20,16 @@ export type FollowUpRow = Prisma.FollowUpGetPayload<{ include: typeof followUpIn
 export class LifecycleRepository {
   createEvent(data: Prisma.PersonEventUncheckedCreateInput, db: Db) {
     return db.personEvent.create({ data, include: eventInclude });
+  }
+
+  // Data em que a pessoa entrou no vínculo pela última vez (promoção ou correção), ou null (A49).
+  async lastEnteredBond(personId: string, bond: PersonBond, db: Db) {
+    const event = await db.personEvent.findFirst({
+      where: { personId, toBond: bond, type: { in: ["PROMOCAO", "CORRECAO_VINCULO"] } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      select: { date: true },
+    });
+    return event?.date ?? null;
   }
 
   createFollowUp(data: Prisma.FollowUpUncheckedCreateInput, db: Db) {

@@ -20,9 +20,14 @@ export function formatCivilDate(date: Date | null) {
   return date ? date.toISOString().slice(0, 10) : null;
 }
 
+// Dia de um instante no fuso da igreja, como data civil ("YYYY-MM-DD").
+export function civilDayOf(instant: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: CHURCH_TIME_ZONE }).format(instant);
+}
+
 // Hoje no fuso da igreja, como data civil.
 export function todayCivil() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: CHURCH_TIME_ZONE }).format(new Date());
+  return civilDayOf(new Date());
 }
 
 // Idade calculada, nunca guardada (PRD Pessoas › Campos por seção).

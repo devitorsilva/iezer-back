@@ -16,6 +16,8 @@ export const lifecycleRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/:id/linha-do-tempo", { preHandler: requirePermission("pessoas.ver") }, controller.timeline);
   app.post("/:id/promover", { preHandler: requirePermission("pessoas.promover_vinculo") }, controller.promote);
+  // A49: voltar a um estágio anterior, com motivo (mesma permissão de mudar o estágio).
+  app.post("/:id/corrigir-vinculo", { preHandler: requirePermission("pessoas.promover_vinculo") }, controller.correctBond);
   app.post("/:id/inativar", situacao, controller.inactivate);
   app.post("/:id/transferir", situacao, controller.transfer);
   app.post("/:id/desligar", situacao, controller.dismiss);

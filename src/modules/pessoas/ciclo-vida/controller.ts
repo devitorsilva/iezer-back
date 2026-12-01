@@ -4,6 +4,7 @@ import { PersonNotFoundError } from "../pessoas/service.js";
 import { personParamsSchema } from "../pessoas/schemas.js";
 import type { LifecycleService } from "./service.js";
 import {
+  correctBondSchema,
   followUpSchema,
   promoteSchema,
   statusSchema,
@@ -23,6 +24,12 @@ export class LifecycleController {
     const { id } = personParamsSchema.parse(request.params);
     const payload = promoteSchema.parse(request.body);
     return this.handleNotFound(reply, () => this.service.promote(getRequestContext(request), id, payload));
+  };
+
+  correctBond = async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = personParamsSchema.parse(request.params);
+    const payload = correctBondSchema.parse(request.body);
+    return this.handleNotFound(reply, () => this.service.correctBond(getRequestContext(request), id, payload));
   };
 
   inactivate = async (request: FastifyRequest, reply: FastifyReply) => {

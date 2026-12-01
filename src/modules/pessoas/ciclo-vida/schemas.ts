@@ -27,6 +27,16 @@ export const promoteSchema = z.object({
   admissionDate: civilDate,
 });
 
+// Corrigir vínculo (A49): volta a um estágio anterior, com o motivo por escrito. A data é a do registro.
+export const correctBondSchema = z.object({
+  bond: z.enum(PERSON_BONDS, "Vínculo inválido."),
+  reason: z
+    .string("Informe o motivo da correção.")
+    .trim()
+    .min(5, "Informe o motivo da correção.")
+    .max(500, "Use no máximo 500 caracteres."),
+});
+
 export const statusWithReasonSchema = z.object({ date: eventDate, reasonId, note });
 
 export const statusSchema = z.object({ date: eventDate, note });
@@ -56,6 +66,7 @@ export const followUpSchema = z.object({
 });
 
 export type PromotePayload = z.infer<typeof promoteSchema>;
+export type CorrectBondPayload = z.infer<typeof correctBondSchema>;
 export type StatusWithReasonPayload = z.infer<typeof statusWithReasonSchema>;
 export type StatusPayload = z.infer<typeof statusSchema>;
 export type TransferPayload = z.infer<typeof transferSchema>;

@@ -471,6 +471,7 @@ Todas as datas são `"AAAA-MM-DD"`, obrigatórias e não podem ser futuras. `not
 | Método | Rota | Permissão | Corpo | Situação de origem |
 | --- | --- | --- | --- | --- |
 | POST | `/pessoas/:id/promover` | `pessoas.promover_vinculo` | `{ bond, date, note?, name?, birthDate?, conversionDate?, admissionMethodId?, admissionDate? }` | Ativo |
+| POST | `/pessoas/:id/corrigir-vinculo` | `pessoas.promover_vinculo` | `{ bond, reason }` (motivo de 5 a 500 caracteres; A49) | Ativo |
 | POST | `/pessoas/:id/inativar` | `pessoas.alterar_situacao` | `{ date, reasonId (MOTIVO_INATIVACAO), note? }` | Ativo |
 | POST | `/pessoas/:id/transferir` | idem | `{ kind: "INTERNA", date, organizationId, note? }` ou `{ kind: "EXTERNA", date, churchName, letterIssued?, note? }` | Ativo, Inativo |
 | POST | `/pessoas/:id/desligar` | idem | `{ date, reasonId (MOTIVO_DESLIGAMENTO), note? }` | Ativo, Inativo |
@@ -482,10 +483,18 @@ Todas as datas são `"AAAA-MM-DD"`, obrigatórias e não podem ser futuras. `not
 - `"STILL_SUSPENDED"`: a pessoa foi reativada, mas o acesso dela continua suspenso;
 - `null`.
 
+**Escada do vínculo (A49):** Visitante → Novo convertido → Congregado → Membro em formação → Membro.
+
 **Promover:**
-- aceita qualquer vínculo diferente do atual, inclusive voltar um estágio para corrigir;
+- só aceita vínculo acima do atual (pular estágios vale); abaixo: 400 `BOND_NOT_ABOVE` (`field: "bond"`);
 - os campos enviados são gravados na pessoa;
 - `bondSince` passa a ser `date`.
+
+**Corrigir vínculo (A49):**
+- só aceita vínculo abaixo do atual; acima: 400 `BOND_NOT_BELOW` (`field: "bond"`);
+- não pode deixar o cadastro pior (Membro em formação pede nascimento e responsável): 400 `BOND_REQUIREMENTS`/`GUARDIAN_REQUIRED`;
+- evento `CORRECAO_VINCULO` com a data de hoje e o motivo em `note`;
+- `bondSince` volta para a última vez em que a pessoa entrou naquele vínculo (promoção ou correção) ou, sem evento, para o dia do cadastro.
 
 **Transferência interna:**
 - o destino precisa ser sede ou congregação ativa da igreja, entre as organizações em que o usuário tem `pessoas.alterar_situacao`;
@@ -502,14 +511,14 @@ Todas as datas são `"AAAA-MM-DD"`, obrigatórias e não podem ser futuras. `not
 
 **Erros:**
 - 409 `INVALID_STATUS` (`status`): a ação não vale para a situação atual;
-- 409 `PERSON_NOT_ACTIVE`: promover pessoa que não está Ativa;
+- 409 `PERSON_NOT_ACTIVE`: promover ou corrigir pessoa que não está Ativa;
 - 400 `SAME_BOND`, 400 `SAME_ORGANIZATION`;
 - 400 `BOND_REQUIREMENTS` ou `GUARDIAN_REQUIRED` (`missingFields`);
 - 400 `INVALID_REFERENCE`: motivo ou forma de admissão fora das listas da igreja, ou destino inválido;
 - 409 `CPF_CONFLICT`: o CPF já existe na congregação de destino;
 - 404 para pessoa fora do escopo.
 
-**Log:** `promover_vinculo`, `inativar`, `transferir`, `desligar`, `registrar_falecimento` e `reativar` (Person, antes e depois). A suspensão gera `suspender_usuario` (User, módulo ACESSO).
+**Log:** `promover_vinculo`, `corrigir_vinculo` (com o motivo como `observacao`), `inativar`, `transferir`, `desligar`, `registrar_falecimento` e `reativar` (Person, antes e depois). A suspensão gera `suspender_usuario` (User, módulo ACESSO).
 
 ### Acompanhamento e linha do tempo (RF-V06, RT-B12)
 

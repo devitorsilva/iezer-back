@@ -46,6 +46,18 @@ export function isMinor(birthDate: Date | null | undefined) {
   return birthDate ? ageOn(birthDate) < 18 : false;
 }
 
+// Escada do vínculo (PRD Pessoas, D3), para "Promover" só subir e "Corrigir vínculo" só descer (A49).
+// Membro em formação (criança recebida até a profissão de fé) fica entre Congregado e Membro.
+const BOND_RANK: Record<PersonBond, number> = {
+  VISITANTE: 0,
+  NOVO_CONVERTIDO: 1,
+  CONGREGADO: 2,
+  MEMBRO_EM_FORMACAO: 3,
+  MEMBRO: 4,
+};
+
+export const isBondAbove = (bond: PersonBond, than: PersonBond) => BOND_RANK[bond] > BOND_RANK[than];
+
 export function missingFields(person: RequirementInput): MissingField[] {
   const missing = new Set<MissingField>();
   const minor = isMinor(person.birthDate);

@@ -1,16 +1,17 @@
 import type { ChurchListType, PersonEventType, PersonStatus, Prisma } from "@prisma/client";
 import type { RequestContext } from "../../../lib/access.js";
 import { runAudited, type AuditWriter } from "../../../lib/audit.js";
-import { formatCivilDate } from "../../../lib/civil-date.js";
+import { civilDayOf, formatCivilDate, parseCivilDate, todayCivil } from "../../../lib/civil-date.js";
 import { AppError } from "../../../lib/errors.js";
 import { normalizeSearchText } from "../../../lib/text.js";
 import { notifySuspension, suspendPersonAccess, type SuspendedUser } from "../../acesso/suspensao.js";
 import type { ChurchListRepository } from "../listas/repository.js";
 import type { PersonDetail, PersonRepository } from "../pessoas/repository.js";
-import { describeMissing, missingFields, type MissingField } from "../pessoas/rules.js";
+import { describeMissing, isBondAbove, missingFields, type MissingField } from "../pessoas/rules.js";
 import { auditEntry, isUniqueViolation, mapDetail, PersonNotFoundError, requirementInput } from "../pessoas/service.js";
 import type { FollowUpRow, LifecycleRepository, PersonEventRow } from "./repository.js";
 import type {
+  CorrectBondPayload,
   FollowUpPayload,
   PromotePayload,
   StatusPayload,
@@ -144,6 +145,12 @@ export class LifecycleService {
         throw new AppError(409, "PERSON_NOT_ACTIVE", "Reative a pessoa antes de mudar o vínculo.");
       }
       if (bond === existing.bond) throw new AppError(400, "SAME_BOND", "A pessoa já está neste vínculo.");
+      // A49: promover só sobe na escada; voltar é "Corrigir vínculo", com motivo.
+      if (!isBondAbove(bond, existing.bond)) {
+        throw new AppError(400, "BOND_NOT_ABOVE", "Promover só leva a um estágio acima. Para voltar, use Corrigir vínculo.", {
+          field: "bond",
+        });
+      }
 
       const changes = Object.fromEntries(
         Object.entries(fields).filter(([, value]) => value !== undefined),
@@ -195,6 +202,58 @@ export class LifecycleService {
         auditEntry("promover_vinculo", existing.organizationId, "Person", id, {
           before: mapDetail(existing, context.readOrganizationIds),
           after: withNote(person, note),
+        }),
+      );
+      return { person, event: mapEvent(event), accessChange: null as AccessChange };
+    });
+  }
+
+  // Corrigir vínculo (A49): volta a um estágio anterior (promoção por engano, dado errado), com o
+  // motivo escrito. Fica na linha do tempo como correção, com a data de hoje; o "desde" do vínculo volta
+  // para quando a pessoa entrou nele (ou para o cadastro, se nunca houve evento).
+  async correctBond(context: RequestContext, id: string, payload: CorrectBondPayload) {
+    const { bond, reason } = payload;
+
+    return runAudited(context.actor, async (tx, audit) => {
+      const existing = await this.loadPerson(context, id, tx);
+      if (existing.status !== "ATIVO") {
+        throw new AppError(409, "PERSON_NOT_ACTIVE", "Reative a pessoa antes de mudar o vínculo.");
+      }
+      if (bond === existing.bond) throw new AppError(400, "SAME_BOND", "A pessoa já está neste vínculo.");
+      if (!isBondAbove(existing.bond, bond)) {
+        throw new AppError(400, "BOND_NOT_BELOW", "Corrigir só volta a um estágio anterior. Para subir, use Promover.", {
+          field: "bond",
+        });
+      }
+
+      // Membro em formação pede nascimento e responsável: a correção não deixa o cadastro pior.
+      const current = requirementInput(existing);
+      const before = new Set(missingFields(current));
+      const worse = missingFields({ ...current, bond }).filter((field) => !before.has(field));
+      if (worse.length > 0) throw promotionError(worse);
+
+      const since =
+        (await this.repository.lastEnteredBond(id, bond, tx)) ?? parseCivilDate(civilDayOf(existing.createdAt));
+      const updated = await this.people.update(id, { bond, bondSince: since }, tx);
+      const event = await this.repository.createEvent(
+        {
+          organizationId: existing.organizationId,
+          personId: id,
+          type: "CORRECAO_VINCULO",
+          date: parseCivilDate(todayCivil()),
+          fromBond: existing.bond,
+          toBond: bond,
+          note: reason,
+          authorUserId: authorId(context),
+        },
+        tx,
+      );
+
+      const person = mapDetail(updated, context.readOrganizationIds);
+      await audit(
+        auditEntry("corrigir_vinculo", existing.organizationId, "Person", id, {
+          before: mapDetail(existing, context.readOrganizationIds),
+          after: withNote(person, reason),
         }),
       );
       return { person, event: mapEvent(event), accessChange: null as AccessChange };
