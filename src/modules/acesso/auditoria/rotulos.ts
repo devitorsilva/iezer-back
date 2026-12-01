@@ -431,6 +431,32 @@ export function enumLabel(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// A54, A59: campos guardados crus (só dígitos, para busca e Mensageria) aparecem com a máscara de tela;
+// UF fica como gravada ("SP", não "Sp", que era tratada como valor de enum).
+const PHONE_FIELDS = new Set(["mobilePhone", "secondaryPhone", "phone"]);
+
+function formatPhone(digits: string) {
+  if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) {
+    const number = digits.slice(4);
+    const cut = number.length === 9 ? 5 : 4;
+    return `(${digits.slice(2, 4)}) ${number.slice(0, cut)}-${number.slice(cut)}`;
+  }
+  return `+${digits}`;
+}
+
+export function formatFieldValue(field: string, value: unknown): string {
+  if (typeof value === "string" && value !== "") {
+    if (PHONE_FIELDS.has(field) && /^\d+$/.test(value)) return formatPhone(value);
+    if (field === "cpf" && /^\d{11}$/.test(value)) return value.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+    if (field === "cnpj" && /^[0-9A-Z]{14}$/.test(value)) {
+      return value.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+    }
+    if (field === "postalCode" && /^\d{8}$/.test(value)) return value.replace(/^(\d{5})(\d{3})$/, "$1-$2");
+    if (field === "state") return value.toUpperCase();
+  }
+  return formatValue(value);
+}
+
 export function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Sim" : "Não";
@@ -458,7 +484,7 @@ export function formatValue(value: unknown): string {
     return truncate(
       Object.entries(record)
         .filter(([key]) => !HIDDEN_FIELDS.has(key) && !key.endsWith("Id"))
-        .map(([key, item]) => `${FIELD_LABELS[key] ?? key}: ${formatValue(item)}`)
+        .map(([key, item]) => `${FIELD_LABELS[key] ?? key}: ${formatFieldValue(key, item)}`)
         .join(", "),
     );
   }
@@ -510,8 +536,8 @@ export function describeChanges(before: unknown, after: unknown): AuditChange[] 
     changes.push({
       field: key,
       label: FIELD_LABELS[key] ?? key,
-      before: beforeRecord ? formatValue(oldValue) : null,
-      after: afterRecord ? formatValue(newValue) : null,
+      before: beforeRecord ? formatFieldValue(key, oldValue) : null,
+      after: afterRecord ? formatFieldValue(key, newValue) : null,
     });
   }
 
