@@ -50,7 +50,8 @@ function mapRow(row: AuditRow, targetLabels: Map<string, string>, personNames: M
     (row.targetType === "FollowUp" || row.targetType === "PersonConsent" ? (people[0]?.name ?? null) : null);
 
   // Leitura do suporte: a pessoa aberta (quando há) e o nome da tela no lugar de "Tela ou registro".
-  const screen = row.targetType === "Rota" ? screenLabel(row.description) : null;
+  const screen =
+    row.targetType === "Rota" ? (screenLabel(row.description) ?? `Tela de ${MODULE_LABELS[row.module]}`) : null;
 
   return {
     id: row.id,

@@ -1,7 +1,7 @@
 import type { ModuleKey } from "@prisma/client";
 import { screenLabel } from "../../../lib/support-log.js";
 import type { AuditRow } from "../../acesso/auditoria/repository.js";
-import { actionLabel } from "../../acesso/auditoria/rotulos.js";
+import { actionLabel, MODULE_LABELS } from "../../acesso/auditoria/rotulos.js";
 import { auditService } from "../../acesso/auditoria/routes.js";
 import type { AuditEntryDto } from "../../acesso/auditoria/service.js";
 import { ChurchAdminNotFoundError } from "../igrejas/service.js";
@@ -21,7 +21,7 @@ function redact(entry: AuditEntryDto, row: AuditRow) {
   return {
     ...entry,
     targetTypeLabel: isRead ? "Tela" : entry.targetTypeLabel,
-    targetLabel: isRead ? screenLabel(row.description) : null,
+    targetLabel: isRead ? (screenLabel(row.description) ?? `Tela de ${MODULE_LABELS[row.module]}`) : null,
     description: isRead ? null : entry.description,
     people: [],
     peopleCount: entry.people.length,

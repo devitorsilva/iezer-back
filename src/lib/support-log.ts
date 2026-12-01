@@ -12,7 +12,8 @@ const MODULE_BY_PREFIX: [string, ModuleKey][] = [
   ["/api/organizacao", "CONFIGURACOES"],
 ];
 
-// Nome da tela de cada leitura, como aparece na Auditoria. Rota sem nome fica com o endereço.
+// Nome da tela de cada leitura, como aparece na Auditoria. Rota sem nome: a Auditoria mostra o módulo e
+// o endereço fica só na Descrição da exportação (A74).
 const SCREEN_LABELS: Record<string, string> = {
   "/api/pessoas": "Lista de pessoas",
   "/api/pessoas/overview": "Visão geral de Pessoas",
@@ -25,7 +26,11 @@ const SCREEN_LABELS: Record<string, string> = {
   "/api/pessoas/:id/acesso": "Acesso da pessoa",
   "/api/pessoas/:id/historico": "Histórico da pessoa",
   "/api/pessoas/:id/linha-do-tempo": "Linha do tempo da pessoa",
+  "/api/pessoas/:id/parentes": "Parentes da pessoa",
+  "/api/pessoas/familias": "Lista de famílias",
+  "/api/pessoas/familias/:id": "Família",
   "/api/financeiro/overview": "Visão geral do Financeiro",
+  "/api/financeiro/painel": "Painel financeiro",
   "/api/financeiro/contas-a-pagar": "Contas a pagar",
   "/api/financeiro/contas-a-receber": "Contas a receber",
   "/api/cadastro/overview": "Visão geral de Cadastro",
@@ -60,7 +65,7 @@ export function screenLabel(description: string | null) {
   if (!description?.startsWith("GET ")) return description;
 
   const path = description.slice(4).split("?")[0]!.replace(/(.)\/$/, "$1");
-  return SCREEN_LABELS[path] ?? SCREEN_PATTERNS.find(({ regex }) => regex.test(path))?.label ?? description;
+  return SCREEN_LABELS[path] ?? SCREEN_PATTERNS.find(({ regex }) => regex.test(path))?.label ?? null;
 }
 
 // Toda tela e registro que o suporte abre vai para o log com o nome do atendente (RF-SP07);
