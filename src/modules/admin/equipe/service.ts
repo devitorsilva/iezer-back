@@ -1,21 +1,27 @@
 import type { Prisma, TeamRole } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { runAudited, type AuditActor, type AuditWriter } from "../../../lib/audit.js";
+import { passwordChangedEmail } from "../../../lib/emails.js";
 import { AppError } from "../../../lib/errors.js";
+import { clearLoginFailures } from "../../../lib/login-lock.js";
 import { trySendMail } from "../../../lib/mailer.js";
 import { assertValidNewPassword } from "../../../lib/password-rules.js";
 import { prisma } from "../../../lib/prisma.js";
+import { isRateLimited } from "../../../lib/rate-limit.js";
 import { TEAM_ROLE_LABELS } from "../../../lib/team.js";
 import {
   TEAM_INVITE_TTL_MS,
+  TEAM_PASSWORD_RESET_TTL_MS,
   teamAuthenticatorResetNotice,
   teamInviteEmail,
   teamInviteUrl,
+  teamPasswordResetEmail,
 } from "../../../lib/team-emails.js";
 import { TEAM_TERMS_VERSION } from "../../../lib/terms.js";
 import { generateToken, hashToken } from "../../../lib/tokens.js";
+import { verifyTotpCode } from "../../../lib/two-factor.js";
 import type { TeamInviteWithRelations, TeamMemberWithUser, TeamRepository } from "./repository.js";
-import type { AcceptTeamInviteInput, CreateTeamInviteInput } from "./schemas.js";
+import type { AcceptTeamInviteInput, CreateTeamInviteInput, TeamPasswordResetInput } from "./schemas.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -35,6 +41,17 @@ export interface TeamActionContext {
 export type TeamMemberStatus = "CONVIDADO" | "ATIVO" | "DESATIVADO" | "CANCELADO";
 
 const TEAM_INVITE_INVALID_MESSAGE = "Este convite é inválido, já foi usado ou expirou. Peça um novo a um Administrador iEzer.";
+
+// Link de redefinição de senha da equipe (A71): na tabela Verification do Better Auth, com o hash do
+// token no identificador e o id do usuário no valor. O Better Auth não usa este prefixo.
+const PASSWORD_RESET_PREFIX = "team-password-reset:";
+const PASSWORD_RESET_INVALID_MESSAGE =
+  "Este link é inválido, já foi usado ou expirou. Peça um novo a um Administrador iEzer.";
+// Códigos errados aceitos por link; no seguinte, o link deixa de valer.
+const PASSWORD_RESET_MAX_CODE_ERRORS = 5;
+
+const passwordResetInvalid = (message = PASSWORD_RESET_INVALID_MESSAGE) =>
+  new AppError(404, "TEAM_PASSWORD_RESET_INVALID", message);
 
 // Trava da equipe: escritas que mexem em papéis ou status passam uma de cada vez.
 const TEAM_LOCK_KEY = "iezer-team";
@@ -276,6 +293,152 @@ export class TeamService {
       }),
     );
     return this.memberDto(id);
+  }
+
+  // Senha esquecida (A71): o membro não tem "Esqueci minha senha" no admin. Um Administrador iEzer
+  // gera um link para o e-mail do membro (o anterior deixa de valer); a página pede a senha nova e,
+  // se a conta tem o app autenticador, o código dele. O Administrador nunca vê o link.
+  async sendPasswordReset(context: TeamActionContext, id: string) {
+    const { token, tokenHash } = generateToken();
+    const expiresAt = new Date(Date.now() + TEAM_PASSWORD_RESET_TTL_MS);
+
+    const { member, requiresCode } = await runAudited(context.actor, async (tx, audit) => {
+      const member = await this.findMemberOrThrow(id, tx);
+      this.assertNotSelf(context, member, "Para trocar a sua própria senha, use Minha conta.");
+      if (member.user.status !== "ATIVO") {
+        throw new AppError(409, "TEAM_MEMBER_INACTIVE", "Reative o membro antes de redefinir a senha.");
+      }
+
+      const requiresCode = member.user.twoFactors.length > 0;
+      await tx.verification.deleteMany({
+        where: { identifier: { startsWith: PASSWORD_RESET_PREFIX }, value: member.user.id },
+      });
+      await tx.verification.create({
+        data: { identifier: `${PASSWORD_RESET_PREFIX}${tokenHash}`, value: member.user.id, expiresAt },
+      });
+      await audit({
+        organizationId: null,
+        module: "BACKOFFICE",
+        action: "enviar_redefinicao_senha_equipe",
+        targetType: "TeamMember",
+        targetId: id,
+        description: member.user.name,
+        after: { expiresAt, requiresCode },
+      });
+      return { member, requiresCode };
+    });
+
+    const emailSent = await trySendMail(
+      teamPasswordResetEmail({
+        to: member.user.email,
+        name: member.user.name,
+        byName: context.userName ?? "Um Administrador iEzer",
+        token,
+        expiresAt,
+        requiresCode,
+      }),
+    );
+    return { emailSent, email: member.user.email, expiresAt: expiresAt.toISOString(), requiresCode };
+  }
+
+  // Página pública do link de redefinição (A71).
+  async peekPasswordReset(token: string) {
+    const reset = await this.findPasswordReset(hashToken(token));
+    return {
+      name: reset.user.name,
+      email: reset.user.email,
+      expiresAt: reset.expiresAt.toISOString(),
+      requiresCode: reset.requiresCode,
+    };
+  }
+
+  // Nova senha pelo link (A71): regras de senha da equipe, código do app autenticador quando a conta
+  // tem, uso único, sessões encerradas, login desbloqueado. Depois a pessoa entra pelo login normal.
+  async resetPassword(token: string, input: TeamPasswordResetInput, meta: { ip: string | null; userAgent: string | null }) {
+    const tokenHash = hashToken(token);
+    const identifier = `${PASSWORD_RESET_PREFIX}${tokenHash}`;
+    const reset = await this.findPasswordReset(tokenHash);
+
+    if (reset.requiresCode) {
+      if (!input.code) {
+        throw new AppError(400, "TWO_FACTOR_CODE_REQUIRED", "Digite o código do app autenticador.", { field: "code" });
+      }
+      if (!(await verifyTotpCode(reset.user.id, input.code))) {
+        if (isRateLimited(`equipe-senha-codigo:${tokenHash}`, PASSWORD_RESET_MAX_CODE_ERRORS - 1, TEAM_PASSWORD_RESET_TTL_MS)) {
+          await prisma.verification.deleteMany({ where: { identifier } });
+          throw passwordResetInvalid(
+            "Muitos códigos errados: este link deixou de valer. Peça um novo a um Administrador iEzer.",
+          );
+        }
+        throw new AppError(400, "INVALID_TWO_FACTOR_CODE", "Código inválido. Confira o app autenticador e tente de novo.", {
+          field: "code",
+        });
+      }
+    }
+
+    await assertValidNewPassword(input.password, { email: reset.user.email });
+    const passwordHash = await hashPassword(input.password);
+    const actor: AuditActor = { type: "SUPORTE", userId: reset.user.id, ip: meta.ip, userAgent: meta.userAgent };
+
+    await runAudited(actor, async (tx, audit) => {
+      const { count } = await tx.verification.deleteMany({ where: { identifier, expiresAt: { gt: new Date() } } });
+      if (count === 0) throw passwordResetInvalid();
+
+      const account = await tx.account.findFirst({
+        where: { userId: reset.user.id, providerId: "credential" },
+        select: { id: true },
+      });
+      if (account) {
+        await tx.account.update({ where: { id: account.id }, data: { password: passwordHash } });
+      } else {
+        await tx.account.create({
+          data: { userId: reset.user.id, accountId: reset.user.id, providerId: "credential", password: passwordHash },
+        });
+      }
+      await tx.session.deleteMany({ where: { userId: reset.user.id } });
+      await audit({
+        organizationId: null,
+        module: "BACKOFFICE",
+        action: "redefinir_senha_equipe",
+        targetType: "TeamMember",
+        targetId: reset.memberId,
+        description: reset.user.name,
+        after: { withAuthenticatorCode: reset.requiresCode },
+      });
+    });
+
+    await clearLoginFailures(reset.user.email);
+    await trySendMail(passwordChangedEmail({ to: reset.user.email, name: reset.user.name, churchName: null, team: true }));
+    return { email: reset.user.email };
+  }
+
+  // Link válido de um membro ativo da equipe, ou 404.
+  private async findPasswordReset(tokenHash: string) {
+    const verification = await prisma.verification.findFirst({
+      where: { identifier: `${PASSWORD_RESET_PREFIX}${tokenHash}`, expiresAt: { gt: new Date() } },
+      select: { value: true, expiresAt: true },
+    });
+    if (!verification) throw passwordResetInvalid();
+
+    const user = await prisma.user.findUnique({
+      where: { id: verification.value },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        status: true,
+        teamMember: { select: { id: true } },
+        twoFactors: { where: { verified: true }, select: { id: true }, take: 1 },
+      },
+    });
+    if (!user?.teamMember || user.status !== "ATIVO") throw passwordResetInvalid();
+
+    return {
+      user,
+      memberId: user.teamMember.id,
+      expiresAt: verification.expiresAt,
+      requiresCode: user.twoFactors.length > 0,
+    };
   }
 
   // Página pública do convite (RF-BO03).

@@ -880,10 +880,20 @@ Conta de igreja: 403 `TEAM_ACCOUNT_REQUIRED` ("Esta conta não tem acesso ao bac
 | POST | `/admin/equipe/:id/desativar` | Administrador | — | `TeamItem`. Derruba as sessões. 409 `TEAM_SELF_CHANGE`, `TEAM_LAST_ADMIN`, `TEAM_ALREADY_INACTIVE` |
 | POST | `/admin/equipe/:id/reativar` | Administrador | — | `TeamItem`. 409 `TEAM_ALREADY_ACTIVE` |
 | POST | `/admin/equipe/:id/autenticador/redefinir` | Administrador | — | `TeamItem`. Apaga o app autenticador e os códigos, derruba as sessões e avisa o membro por e-mail (RF-BO09) |
+| POST | `/admin/equipe/:id/senha/redefinir` | Administrador | — | `{ emailSent, email, expiresAt, requiresCode }` (A71). Link para o e-mail do membro, 24h, uso único; o anterior deixa de valer; o link nunca volta na resposta. 409 `TEAM_SELF_CHANGE`, `TEAM_MEMBER_INACTIVE` |
+
+#### Senha esquecida da equipe (A71), público, limite por IP
+
+| Método | Rota | Corpo | Resposta |
+| --- | --- | --- | --- |
+| GET | `/admin/senha/:token` | — | `{ name, email, expiresAt, requiresCode }`. 404 `TEAM_PASSWORD_RESET_INVALID` (usado, vencido, membro desativado) |
+| POST | `/admin/senha/:token` | `{ password, code? }` | `{ email }`. Com o app autenticador configurado, `code` (6 dígitos) é obrigatório: 400 `TWO_FACTOR_CODE_REQUIRED` / `INVALID_TWO_FACTOR_CODE` (`field: "code"`); no 5º código errado o link deixa de valer (404). Regras de senha da equipe (400 `WEAK_PASSWORD`, `PASSWORD_COMPROMISED`). Troca a senha, encerra as sessões, desbloqueia o login e manda "Sua senha do iEzer foi alterada"; a pessoa entra pelo login normal |
+
+O link fica em `Verification` (`identifier` = `team-password-reset:` + SHA-256 do token, `value` = id do usuário).
 
 `TeamItem`: `{ id, kind: "MEMBRO"|"CONVITE", userId, name, email, roles, status: "CONVIDADO"|"ATIVO"|"DESATIVADO"|"CANCELADO", twoFactorEnabled, lastLoginAt, invitedByName, inviteExpiresAt, createdAt }`. O `id` é o do membro ou o do convite, conforme o `kind`. `twoFactorEnabled` só conta o app autenticador.
 
-- **Auditoria:** organização nula, módulo `BACKOFFICE`, `actorType: SUPORTE`. Ações: `convidar_equipe`, `reenviar_convite_equipe`, `cancelar_convite_equipe`, `aceitar_convite_equipe`, `aceitar_termo_equipe`, `alterar_papeis_equipe`, `desativar_equipe`, `reativar_equipe`, `redefinir_autenticador_equipe`, `promover_administrador_equipe` (script). Alvos `TeamMember` e `TeamInvite`.
+- **Auditoria:** organização nula, módulo `BACKOFFICE`, `actorType: SUPORTE`. Ações: `convidar_equipe`, `reenviar_convite_equipe`, `cancelar_convite_equipe`, `aceitar_convite_equipe`, `aceitar_termo_equipe`, `alterar_papeis_equipe`, `desativar_equipe`, `reativar_equipe`, `redefinir_autenticador_equipe`, `enviar_redefinicao_senha_equipe`, `redefinir_senha_equipe` (autor: o próprio membro), `promover_administrador_equipe` (script). Alvos `TeamMember` e `TeamInvite`.
 - **Bootstrap:** `npm run suporte:agente -- <email> "<nome>"` só roda sem Administrador iEzer ativo. Membro da equipe existente ganha o papel; e-mail novo recebe convite de Administrador (link no log).
 
 ## Sprint 16 — App admin

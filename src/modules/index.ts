@@ -3,7 +3,7 @@ import { resolveOrganization } from "../lib/access.js";
 import { requireSession } from "../lib/require-session.js";
 import { logSupportRead } from "../lib/support-log.js";
 import { acessoCatalogRoutes, acessoRoutes } from "./acesso/routes.js";
-import { adminRoutes, publicTeamInviteRoutes } from "./admin/routes.js";
+import { adminRoutes, publicTeamInviteRoutes, publicTeamPasswordRoutes } from "./admin/routes.js";
 import { authRoutes } from "./auth/routes.js";
 import { cadastroRoutes } from "./cadastro/routes.js";
 import { publicInviteRoutes } from "./convites/routes.js";
@@ -24,6 +24,8 @@ export const registerModuleRoutes: FastifyPluginAsync = async (app) => {
   await app.register(publicInviteRoutes, { prefix: "/convites" });
   await app.register(publicEmailRoutes, { prefix: "/email" });
   await app.register(publicTeamInviteRoutes, { prefix: "/admin/convites" });
+  // Link de redefinição de senha da equipe, gerado por um Administrador iEzer (A71).
+  await app.register(publicTeamPasswordRoutes, { prefix: "/admin/senha" });
   await app.register(publicExportRoutes, { prefix: "/exportacoes" });
   // Webhooks (Resend), conferidos pela assinatura.
   await app.register(webhookRoutes, { prefix: "/webhooks" });

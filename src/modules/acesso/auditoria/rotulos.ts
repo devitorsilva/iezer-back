@@ -96,6 +96,8 @@ export const ACTION_LABELS: Record<string, string> = {
   desativar_equipe: "Membro da equipe desativado",
   reativar_equipe: "Membro da equipe reativado",
   redefinir_autenticador_equipe: "App autenticador da equipe redefinido",
+  enviar_redefinicao_senha_equipe: "Link de redefinição de senha enviado à equipe",
+  redefinir_senha_equipe: "Senha da equipe redefinida pelo link",
   aceitar_termo_equipe: "Termo da equipe aceito",
   promover_administrador_equipe: "Administrador iEzer criado pelo script",
   // Avisos em massa (back-office; só na auditoria interna)
@@ -266,6 +268,9 @@ const FIELD_LABELS: Record<string, string> = {
   termsVersion: "Versão dos termos",
   roles: "Papéis",
   twoFactorEnabled: "Verificação em duas etapas",
+  // Redefinição de senha da equipe (A71).
+  requiresCode: "Pede o código do app autenticador",
+  withAuthenticatorCode: "Com o código do app autenticador",
   lockedUntil: "Bloqueado até",
   permissions: "Permissões",
   factoryKey: "Perfil de fábrica",

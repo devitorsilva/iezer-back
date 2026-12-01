@@ -11,6 +11,11 @@ export const TEAM_INVITE_TTL_MS = INVITE_TTL_MS;
 
 export const teamInviteUrl = (token: string) => `${env.ADMIN_WEB_ORIGIN}/convite/${token}`;
 
+// Redefinição de senha da equipe (A71): link gerado por um Administrador iEzer, uso único. Vale 24h
+// porque não foi a pessoa que pediu; a página exige também o código do app autenticador.
+export const TEAM_PASSWORD_RESET_TTL_MS = 24 * 60 * 60 * 1000;
+export const teamPasswordResetUrl = (token: string) => `${env.ADMIN_WEB_ORIGIN}/redefinir-senha/${token}`;
+
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 
@@ -172,6 +177,28 @@ export function churchWithoutAdminNotice(input: {
       `Olá, ${firstName(input.name)}!\n\n` +
       `A ${input.churchName} ficou sem nenhum administrador ativo. ${input.cause}\n\n` +
       `O responsável pela conta foi avisado. Combine com ele a recuperação de admin:\n${churchUrl(input.churchId)}` +
+      SIGNATURE,
+  };
+}
+
+// Link de redefinição de senha gerado por um Administrador iEzer (A71).
+export function teamPasswordResetEmail(input: {
+  to: string;
+  name: string;
+  byName: string;
+  token: string;
+  expiresAt: Date;
+  requiresCode: boolean;
+}): MailMessage {
+  return {
+    to: input.to,
+    subject: "Redefina a sua senha do iEzer",
+    text:
+      `Olá, ${firstName(input.name)}!\n\n` +
+      `${input.byName} gerou um link para você definir uma senha nova na sua conta da equipe iEzer.\n\n` +
+      (input.requiresCode ? `Tenha o celular com o app autenticador em mãos: a página pede o código dele.\n\n` : "") +
+      `O link vale até ${formatDateTime(input.expiresAt)} e só pode ser usado uma vez:\n${teamPasswordResetUrl(input.token)}\n\n` +
+      `Se você não pediu isso, fale com um Administrador iEzer.` +
       SIGNATURE,
   };
 }

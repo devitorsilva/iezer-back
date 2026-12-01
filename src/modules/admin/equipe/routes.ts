@@ -21,4 +21,6 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
   app.post("/:id/desativar", controller.deactivate);
   app.post("/:id/reativar", controller.reactivate);
   app.post("/:id/autenticador/redefinir", controller.resetAuthenticator);
+  // A71: link de redefinição de senha para o e-mail do membro.
+  app.post("/:id/senha/redefinir", controller.sendPasswordReset);
 };

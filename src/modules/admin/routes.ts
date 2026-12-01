@@ -13,7 +13,7 @@ import { churchAdminRoutes } from "./igrejas/routes.js";
 import { healthPanelRoutes } from "./painel/routes.js";
 import { supportRequestRoutes } from "./pedidos/routes.js";
 import { teamRoutes, teamService } from "./equipe/routes.js";
-import { acceptTeamInviteSchema, teamTokenParamsSchema } from "./equipe/schemas.js";
+import { acceptTeamInviteSchema, teamPasswordResetSchema, teamTokenParamsSchema } from "./equipe/schemas.js";
 
 // Back-office da equipe iEzer (RT-BB01): só conta da equipe, papel conferido por rota.
 export const adminRoutes: FastifyPluginAsync = async (app) => {
@@ -49,6 +49,25 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   await app.register(healthPanelRoutes, { prefix: "/painel" });
   await app.register(announcementRoutes, { prefix: "/avisos" });
   await app.register(internalAuditRoutes, { prefix: "/auditoria" });
+};
+
+// Link de redefinição de senha da equipe (A71), público, com limite por IP (RT-AB09). Depois de
+// redefinir, a pessoa entra pelo login normal, com o app autenticador.
+export const publicTeamPasswordRoutes: FastifyPluginAsync = async (app) => {
+  app.get("/:token", { preHandler: rateLimitByIp("equipe-senha-ver", 30, 60_000) }, async (request) => {
+    const { token } = teamTokenParamsSchema.parse(request.params);
+    return teamService.peekPasswordReset(token);
+  });
+
+  // O código errado também tem limite por link (5, no service).
+  app.post("/:token", { preHandler: rateLimitByIp("equipe-senha-redefinir", 20, 15 * 60_000) }, async (request) => {
+    const { token } = teamTokenParamsSchema.parse(request.params);
+    const input = teamPasswordResetSchema.parse(request.body);
+    return teamService.resetPassword(token, input, {
+      ip: request.ip ?? null,
+      userAgent: request.headers["user-agent"] ?? null,
+    });
+  });
 };
 
 // Convite da equipe, público como o da igreja (RF-BO03), com limite por IP (RT-AB09).

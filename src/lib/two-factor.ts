@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { createOTP } from "@better-auth/utils/otp";
+import { symmetricDecrypt } from "better-auth/crypto";
 import { permissionCatalog, type PermissionKey } from "../modules/acesso/permissoes/catalog/index.js";
 import { prisma } from "./prisma.js";
 import { isTeamUser } from "./team.js";
@@ -37,4 +39,18 @@ export async function requiresTwoFactor(userId: string, db: Prisma.TransactionCl
   });
 
   return assignment !== null;
+}
+
+// Confere um código do app autenticador fora das rotas do plugin (A71: redefinição de senha da equipe
+// sem sessão), com o mesmo segredo e os mesmos padrões do plugin twoFactor (30 s, 6 dígitos, uma janela
+// de tolerância). null: a conta não tem app autenticador verificado.
+export async function verifyTotpCode(userId: string, code: string) {
+  const twoFactor = await prisma.twoFactor.findFirst({ where: { userId, verified: true }, select: { secret: true } });
+  if (!twoFactor) return null;
+
+  // Import tardio: auth.ts importa este arquivo.
+  const { auth } = await import("./auth.js");
+  const { secretConfig } = await auth.$context;
+  const secret = await symmetricDecrypt({ key: secretConfig, data: twoFactor.secret });
+  return createOTP(secret, { period: 30, digits: 6 }).verify(code.replace(/\s+/g, ""));
 }

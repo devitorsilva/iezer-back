@@ -53,6 +53,11 @@ export class TeamController {
     return this.handleNotFound(reply, () => this.service.resetAuthenticator(teamActionContext(request), id));
   };
 
+  sendPasswordReset = async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = teamParamsSchema.parse(request.params);
+    return this.handleNotFound(reply, () => this.service.sendPasswordReset(teamActionContext(request), id));
+  };
+
   private async handleNotFound<T>(reply: FastifyReply, fn: () => Promise<T>) {
     try {
       return await fn();

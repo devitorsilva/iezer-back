@@ -42,5 +42,20 @@ export const acceptTeamInviteSchema = z.object({
   acceptTerms: z.literal(true, "Aceite o termo de confidencialidade para continuar."),
 });
 
+// Redefinição de senha pelo link do Administrador iEzer (A71). O código é exigido no service quando
+// a conta tem o app autenticador.
+export const teamPasswordResetSchema = z.object({
+  password: z.string().min(1, "Defina uma senha."),
+  code: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "O código tem 6 números.")
+      .optional(),
+  ),
+});
+
 export type CreateTeamInviteInput = z.infer<typeof createTeamInviteSchema>;
+export type TeamPasswordResetInput = z.infer<typeof teamPasswordResetSchema>;
 export type AcceptTeamInviteInput = z.infer<typeof acceptTeamInviteSchema>;
