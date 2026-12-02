@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
@@ -20,6 +20,65 @@ enum ModuleKey {
   CONFIGURACOES
   PORTAL_TRANSPARENCIA
   CONTEUDO
+  ACESSO
+  PESSOAS
+  // Ações da equipe iEzer sem igreja (equipe, termo): só na auditoria interna (RT-BB12).
+  BACKOFFICE
+}
+
+enum OrganizationType {
+  SEDE
+  CONGREGACAO
+}
+
+// Situação da igreja-cliente (PRD Back-office, B5, RT-BB04). Vale só na sede.
+enum OrganizationStatus {
+  IMPLANTACAO
+  ATIVA
+  SUSPENSA
+  ENCERRADA
+}
+
+enum OrganizationContactRole {
+  RESPONSAVEL_CONTA
+  ENCARREGADO_LGPD
+}
+
+enum AccountDocumentType {
+  ATA
+  PROCURACAO
+  OUTRO
+}
+
+enum UserStatus {
+  ATIVO
+  DESATIVADO
+  SUSPENSO
+}
+
+enum AccessProfileFactoryKey {
+  PASTOR
+  TESOUREIRO
+  SECRETARIO
+}
+
+enum InviteStatus {
+  PENDENTE
+  ACEITO
+  CANCELADO
+}
+
+// Papéis internos da equipe iEzer (PRD Back-office, B3): fixos no código, se somam.
+enum TeamRole {
+  ADMINISTRADOR
+  SUPORTE
+  IMPLANTACAO
+}
+
+enum AuditActorType {
+  USUARIO
+  SUPORTE
+  SISTEMA
 }
 
 enum CategoryType {
@@ -54,132 +113,885 @@ enum RecurrenceFrequency {
   ANUAL
 }
 
-model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+// Pessoas (PRD Pessoas › Conceitos do domínio). Vínculo e situação são independentes (D2).
+enum PersonBond {
+  VISITANTE
+  NOVO_CONVERTIDO
+  CONGREGADO
+  MEMBRO
+  MEMBRO_EM_FORMACAO
 }
 
+enum PersonStatus {
+  ATIVO
+  INATIVO
+  TRANSFERIDO
+  DESLIGADO
+  FALECIDO
+}
+
+enum Sex {
+  MASCULINO
+  FEMININO
+}
+
+enum MaritalStatus {
+  SOLTEIRO
+  CASADO
+  UNIAO_ESTAVEL
+  SEPARADO
+  DIVORCIADO
+  VIUVO
+}
+
+enum OtherDocumentType {
+  RG
+  PASSAPORTE
+  CERTIDAO_NASCIMENTO
+  OUTRO
+}
+
+enum FamilyRole {
+  RESPONSAVEL
+  CONJUGE
+  FILHO
+  OUTRO
+}
+
+// Parentesco (RF-F10): só pai/mãe e cônjuge; irmãos, avós e netos são deduzidos.
+enum PersonRelationType {
+  PAI_MAE
+  CONJUGE
+}
+
+// Eventos da linha do tempo (RF-V02): mudança de vínculo ou de situação, com data e autor.
+enum PersonEventType {
+  PROMOCAO
+  // A49: volta a um estágio anterior, com motivo obrigatório.
+  CORRECAO_VINCULO
+  INATIVACAO
+  TRANSFERENCIA_INTERNA
+  TRANSFERENCIA
+  DESLIGAMENTO
+  FALECIMENTO
+  REATIVACAO
+}
+
+enum FollowUpType {
+  LIGACAO
+  VISITA
+  MENSAGEM
+  CONVERSA
+}
+
+enum ChurchListType {
+  FORMA_ADMISSAO
+  MOTIVO_INATIVACAO
+  MOTIVO_DESLIGAMENTO
+  CARGO_ECLESIASTICO
+  COMO_CONHECEU
+}
+
+enum ConsentPurpose {
+  CADASTRO
+  MENSAGERIA
+  IMAGEM
+}
+
+enum ConsentMethod {
+  PAPEL
+  PLANILHA
+  DIGITAL
+}
+
+// Acesso do suporte (PRD Acesso › Acesso do suporte do iEzer).
+enum SupportGrantOrigin {
+  PEDIDO_SUPORTE
+  AUTORIZACAO_ADMIN
+  EMERGENCIA
+}
+
+enum SupportGrantStatus {
+  // Aguardando a igreja; sem resposta em 7 dias aparece como expirado (RF-BO36).
+  PENDENTE
+  // Escrita ou emergência esperando um Administrador iEzer (RF-BO35, RF-BO39).
+  AGUARDANDO_IEZER
+  ATIVO
+  RECUSADO
+  REVOGADO
+  ENCERRADO
+  CANCELADO
+}
+
+enum SupportEmergencyKind {
+  INCIDENTE
+  ORDEM_JUDICIAL
+  IGREJA_SEM_ADMIN
+}
+
+// Eventos do webhook do Resend que viram alerta (RT-BB08): rejeitado (bounce) e marcado como spam.
+enum EmailEventType {
+  REJEITADO
+  RECLAMACAO
+}
+
+// Avisos em massa da equipe (B13, RT-BB10). A ordem do nível é a da faixa: o mais alto vem primeiro.
+enum AnnouncementLevel {
+  INFORMATIVO
+  MANUTENCAO
+  IMPORTANTE
+}
+
+// Público por igreja (RF-BO45): todas, por situação ou escolhidas uma a uma.
+enum AnnouncementAudience {
+  TODAS
+  SITUACAO
+  ESCOLHIDAS
+}
+
+// Dentro da igreja: todos os usuários ou só os admins.
+enum AnnouncementRecipients {
+  TODOS
+  ADMINS
+}
+
+// Exportação de fim de contrato (RT-BB07). Baixada, vencida e apagada saem das datas.
+enum ChurchExportStatus {
+  PROCESSANDO
+  PRONTA
+  FALHOU
+  // Outra exportação foi gerada antes de esta ser baixada: o link parou de valer.
+  SUBSTITUIDA
+}
+
+// User, Session, Account, Verification e TwoFactor seguem o schema do Better Auth
+// (core + plugin twoFactor). A senha fica em Account.password (providerId "credential").
+model User {
+  id                        String               @id @default(cuid())
+  name                      String
+  email                     String               @unique
+  emailVerified             Boolean              @default(false)
+  image                     String?
+  twoFactorEnabled          Boolean              @default(false)
+  status                    UserStatus           @default(ATIVO)
+  lastLoginAt               DateTime?
+  // Versão dos termos de uso e de confidencialidade aceita (RF-CV06, RF-LP07).
+  termsVersion              String?
+  termsAcceptedAt           DateTime?
+  // Nulo só para conta da equipe iEzer (RT-BB02); conta de igreja nasce do convite, com pessoa.
+  personId                  String?              @unique
+  person                    Person?              @relation(fields: [personId], references: [id], onDelete: Restrict)
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+  sessions                  Session[]
+  accounts                  Account[]
+  twoFactors                TwoFactor[]
+  auditLogs                 AuditLog[]
+  assignments               UserAssignment[]
+  followUps                 FollowUp[]
+  personEvents              PersonEvent[]
+  consentsRecorded          PersonConsent[]
+  invitesSent               Invite[]             @relation("InviteInvitedBy")
+  invitesAccepted           Invite[]             @relation("InviteAcceptedUser")
+  supportRequested          SupportGrant[]       @relation("SupportGrantRequestedBy")
+  supportApproved           SupportGrant[]       @relation("SupportGrantApprovedBy")
+  supportInternallyApproved SupportGrant[]       @relation("SupportGrantInternalApprovedBy")
+  supportClosed             SupportGrant[]       @relation("SupportGrantClosedBy")
+  teamMember                TeamMember?          @relation("TeamMemberUser")
+  teamInvited               TeamMember[]         @relation("TeamMemberInvitedBy")
+  teamInvitesSent           TeamInvite[]         @relation("TeamInviteInvitedBy")
+  teamInvitesAccepted       TeamInvite[]         @relation("TeamInviteAcceptedUser")
+  accountDocuments          AccountDocument[]
+  accountOwnerChanges       AccountOwnerChange[]
+  announcementsCreated      Announcement[]       @relation("AnnouncementCreatedBy")
+  announcementsPublished    Announcement[]       @relation("AnnouncementPublishedBy")
+  announcementViews         AnnouncementView[]
+  churchExportsRequested    ChurchExport[]
+  churchErasuresRecorded    ChurchErasure[]
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token            String   @unique
+  expiresAt        DateTime
+  ipAddress        String?
+  userAgent        String?
+  // Cidade aproximada pelo header de geolocalização da Vercel, quando vem (RF-MC04).
+  location         String?
+  // Sessão aberta pelo Google de quem tem 2FA: só vale depois do código (A3 revisto na Sprint 12).
+  twoFactorPending Boolean  @default(false)
+  // Último uso, para a sessão da equipe que cai após 12h ociosa (RT-BB03). Gravado só para a equipe.
+  lastActiveAt     DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secret                  String
+  backupCodes             String
+  verified                Boolean   @default(true)
+  // Bloqueio da conta após erros seguidos na verificação do 2FA (plugin twoFactor).
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime?
+
+  @@index([userId])
+}
+
+// Bloqueio do login por e-mail após 5 erros seguidos, progressivo (PRD Acesso, A6). Vale também
+// para e-mail sem usuário, para não revelar quem existe (RF-LG03).
+model LoginLock {
+  email       String    @id
+  failures    Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+// Sede (parentId nulo) ou congregação (parentId aponta para a sede). Dois níveis só.
 model Organization {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                      String                @id @default(cuid())
+  name                    String
+  slug                    String                @unique
+  type                    OrganizationType      @default(SEDE)
+  parentId                String?
+  parent                  Organization?         @relation("OrganizationHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children                Organization[]        @relation("OrganizationHierarchy")
+  // Sem pontuação, maiúsculo (aceita o CNPJ alfanumérico). Único entre as sedes (índice parcial em SQL).
+  cnpj                    String?
+  isActive                Boolean               @default(true)
+  // Situação da igreja (RT-BB04): só na sede; só a equipe iEzer muda.
+  status                  OrganizationStatus    @default(IMPLANTACAO)
+  statusChangedAt         DateTime              @default(now())
+  statusReason            String?
+  // Checklist de primeiro acesso (RF-OB03): admin conferiu as congregações. Só na sede.
+  congregationsReviewedAt DateTime?
+  // Prazos dos indicadores da jornada (RT-B13). Só na sede; sem valor, os padrões do código.
+  peopleSettings          Json?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  contacts                OrganizationContact[]
+  invites                 Invite[]
+  inviteAssignments       InviteAssignment[]
+  auditLogs               AuditLog[]
+  accessProfiles          AccessProfile[]
+  assignments             UserAssignment[]
+  suppliers               Supplier[]
+  categories              Category[]
+  bankAccounts            BankAccount[]
+  costCenters             CostCenter[]
+  people                  Person[]
+  families                Family[]
+  personRelations         PersonRelation[]
+  followUps               FollowUp[]
+  personEvents            PersonEvent[]
+  consents                PersonConsent[]
+  churchLists             ChurchListItem[]
+  payables                Payable[]
+  receivables             Receivable[]
+  supportGrants           SupportGrant[]
+  accountDocuments        AccountDocument[]
+  accountOwnerChanges     AccountOwnerChange[]
+  emailEvents             EmailEvent[]
+  announcements           AnnouncementChurch[]
+  exports                 ChurchExport[]
+  erasure                 ChurchErasure?
+
+  @@index([parentId])
+}
+
+// Exportação de fim de contrato (B14, RF-BO22, RF-BO23, RT-BB07), na sede. O `.zip` fica no Storage;
+// o link vai só ao responsável pela conta, com o token guardado como hash, uso único e 7 dias.
+model ChurchExport {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  status            ChurchExportStatus @default(PROCESSANDO)
+  requestedById     String?
+  requestedBy       User?              @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  requestedAt       DateTime           @default(now())
+  // Responsável pela conta quando a exportação ficou pronta (quem recebeu o link).
+  recipientName     String?
+  recipientEmail    String?
+  storagePath       String?            @unique
+  sizeBytes         Int?
+  // Linhas por conjunto, para a tela e o LEIA-ME.
+  datasets          Json?
+  tokenHash         String?            @unique
+  readyAt           DateTime?
+  expiresAt         DateTime?
+  downloadedAt      DateTime?
+  downloadIp        String?
+  downloadUserAgent String?
+  // Arquivo apagado do Storage (vencido ou substituído).
+  deletedAt         DateTime?
+  createdAt         DateTime           @default(now())
+
+  @@index([organizationId, requestedAt])
+  @@index([status, expiresAt])
+}
+
+// Eliminação definitiva registrada (RF-BO24, RF-BO60). A eliminação é feita fora da tela, pelo
+// docs/roteiro-eliminacao.md; aqui ficam quando, quem conferiu e o documento. Um registro por igreja.
+model ChurchErasure {
+  id             String          @id @default(cuid())
+  organizationId String          @unique
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  erasedAt       DateTime        @db.Date
+  checkedByName  String
+  documentId     String          @unique
+  document       AccountDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes          String?
+  recordedById   String?
+  recordedBy     User?           @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime        @default(now())
+}
+
+// Documento da conta (B7, RT-BB06), na sede. O arquivo fica no Supabase Storage (bucket privado),
+// aberto só por link assinado do back.
+model AccountDocument {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  type           AccountDocumentType
+  documentDate   DateTime            @db.Date
+  minutesNumber  String?
+  storagePath    String              @unique
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  // Descarte (RF-BO28, RF-BO58): fim do contrato + 5 anos. Vazio enquanto o contrato vale.
+  discardAt      DateTime?
+  createdById    String?
+  createdBy      User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+  ownerChange    AccountOwnerChange?
+  erasure        ChurchErasure?
+
+  @@index([organizationId])
+}
+
+// Histórico de responsáveis pela conta (RF-BO27): cada troca com o anterior, o novo e o documento.
+model AccountOwnerChange {
+  id               String          @id @default(cuid())
+  organizationId   String
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  documentId       String          @unique
+  document         AccountDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  previousName     String
+  previousJobTitle String?
+  previousEmail    String
+  previousPhone    String?
+  newName          String
+  newJobTitle      String?
+  newEmail         String
+  newPhone         String?
+  createdById      String?
+  createdBy        User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime        @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+// Contatos da conta: não precisam ser usuários (PRD Acesso, A11).
+model OrganizationContact {
+  id             String                  @id @default(cuid())
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           OrganizationContactRole
+  name           String
+  jobTitle       String?
+  email          String
+  phone          String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([organizationId, role])
+}
+
+// Perfil de acesso da igreja-cliente (organizationId = sede), usável em qualquer
+// organização dela. factoryKey marca os perfis de fábrica, que podem ser restaurados.
+model AccessProfile {
+  id                String                    @id @default(cuid())
+  organizationId    String
+  organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name              String
+  description       String?
+  factoryKey        AccessProfileFactoryKey?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  permissions       AccessProfilePermission[]
+  assignments       UserAssignment[]
+  inviteAssignments InviteAssignment[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, factoryKey])
+}
+
+// Chave do catálogo em código (src/modules/acesso/permissoes/catalog).
+model AccessProfilePermission {
+  profileId     String
+  profile       AccessProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  permissionKey String
+
+  @@id([profileId, permissionKey])
+}
+
+// Atribuição: perfil dado a um usuário numa organização. Na sede, alcança as congregações.
+model UserAssignment {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId      String
+  profile        AccessProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdAt      DateTime      @default(now())
+
+  @@unique([userId, profileId, organizationId])
+  @@index([organizationId])
+  @@index([profileId])
+}
+
+// Convite de acesso (RF-CV01 a RF-CV05, RT-AB08). Token só como hash; reenviar troca o hash.
+// "Expirado" é PENDENTE com expiresAt no passado.
+model Invite {
+  id              String             @id @default(cuid())
+  // Sede da igreja-cliente que convidou.
+  churchId        String
+  church          Organization       @relation(fields: [churchId], references: [id], onDelete: Restrict)
+  personId        String
+  person          Person             @relation(fields: [personId], references: [id], onDelete: Restrict)
+  email           String
+  tokenHash       String             @unique
+  status          InviteStatus       @default(PENDENTE)
+  expiresAt       DateTime
+  invitedByUserId String?
+  invitedBy       User?              @relation("InviteInvitedBy", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  acceptedUserId  String?
+  acceptedUser    User?              @relation("InviteAcceptedUser", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+  acceptedAt      DateTime?
+  canceledAt      DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  assignments     InviteAssignment[]
+
+  @@index([churchId, status])
+  @@index([email, status])
+  @@index([personId])
+}
+
+// Membro da equipe iEzer (RT-BB02): conta só do back-office, sem pessoa nem atribuições. O
+// status é o do User (ATIVO/DESATIVADO); o convite pendente fica em TeamInvite.
+model TeamMember {
+  id              String     @id @default(cuid())
+  userId          String     @unique
+  user            User       @relation("TeamMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+  roles           TeamRole[]
+  invitedById     String?
+  invitedBy       User?      @relation("TeamMemberInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  // Termo de confidencialidade da equipe (Segurança da equipe › Termo).
+  termsVersion    String?
+  termsAcceptedAt DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+}
+
+// Convite da equipe (RF-BO03, RF-BO07): token só como SHA-256, 72h, uso único. Um pendente por
+// e-mail (índice único parcial no SQL).
+model TeamInvite {
+  id             String       @id @default(cuid())
+  email          String
+  name           String
+  roles          TeamRole[]
+  tokenHash      String       @unique
+  status         InviteStatus @default(PENDENTE)
+  expiresAt      DateTime
+  invitedById    String?
+  invitedBy      User?        @relation("TeamInviteInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedUserId String?
+  acceptedUser   User?        @relation("TeamInviteAcceptedUser", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+  acceptedAt     DateTime?
+  canceledAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([email, status])
+}
+
+model InviteAssignment {
+  id             String        @id @default(cuid())
+  inviteId       String
+  invite         Invite        @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  profileId      String
+  profile        AccessProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([inviteId, profileId, organizationId])
+  @@index([profileId])
+  @@index([organizationId])
 }
 
 model AuditLog {
-  id          String    @id @default(cuid())
-  module      ModuleKey
-  action      String
-  description String?
-  createdAt   DateTime  @default(now())
+  id             String         @id @default(cuid())
+  createdAt      DateTime       @default(now())
+  actorType      AuditActorType
+  actorUserId    String?
+  actorUser      User?          @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  organizationId String?
+  organization   Organization?  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  module         ModuleKey
+  action         String
+  description    String?
+  targetType     String?
+  targetId       String?
+  before         Json?
+  after          Json?
+  ip             String?
+  userAgent      String?
+  // Pessoas afetadas (RF-LP04, aba Histórico). Sem FK: o log sobrevive ao "apagar registro".
+  personIds      String[]       @default([])
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@index([personIds], type: Gin)
 }
 
 model Supplier {
-  id          String   @id @default(cuid())
-  name        String
-  legalName   String?
-  cnpj        String   @unique
-  email       String?
-  phone       String?
-  pixKey      String?
-  notes       String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  payables    Payable[]
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  legalName      String?
+  cnpj           String
+  email          String?
+  phone          String?
+  pixKey         String?
+  notes          String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  payables       Payable[]
+
+  @@unique([organizationId, cnpj])
 }
 
 model Category {
-  id          String       @id @default(cuid())
-  name        String
-  type        CategoryType @default(AMBOS)
-  description String?
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  payables    Payable[]
-  receivables Receivable[]
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  type           CategoryType @default(AMBOS)
+  description    String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  payables       Payable[]
+  receivables    Receivable[]
 
-  @@unique([name, type])
+  @@unique([organizationId, name, type])
 }
 
 model BankAccount {
-  id            String          @id @default(cuid())
-  bankName      String
-  accountName   String
-  accountType   BankAccountType @default(CONTA_CORRENTE)
-  agency        String?
-  accountNumber String?
-  pixKey        String?
-  openingBalance Decimal        @default(0) @db.Decimal(14, 2)
-  notes         String?
-  isActive      Boolean         @default(true)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  settledPayables    Payable[]    @relation("PayableSettlementBankAccount")
-  settledReceivables Receivable[] @relation("ReceivableSettlementBankAccount")
+  id                 String          @id @default(cuid())
+  organizationId     String
+  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  bankName           String
+  accountName        String
+  accountType        BankAccountType @default(CONTA_CORRENTE)
+  agency             String?
+  accountNumber      String?
+  pixKey             String?
+  openingBalance     Decimal         @default(0) @db.Decimal(14, 2)
+  notes              String?
+  isActive           Boolean         @default(true)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  settledPayables    Payable[]       @relation("PayableSettlementBankAccount")
+  settledReceivables Receivable[]    @relation("ReceivableSettlementBankAccount")
 
-  @@unique([bankName, accountName])
+  @@unique([organizationId, bankName, accountName])
 }
 
 model CostCenter {
-  id          String   @id @default(cuid())
-  name        String
-  code        String?  @unique
-  description String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  code           String?
+  description    String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  @@unique([name])
+  @@unique([organizationId, name])
+  @@unique([organizationId, code])
 }
 
-model Member {
-  id          String       @id @default(cuid())
-  name        String
-  document    String?      @unique
-  email       String?
-  phone       String?
-  cellName    String?
-  birthDate   DateTime?
-  notes       String?
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  receivables Receivable[]
+// Pessoa (D1): o cadastro único de gente da igreja. Datas civis em @db.Date (RT-B05);
+// telefones só com dígitos e DDI (RT-B06); CPF só com dígitos, único por organização (RT-B07).
+model Person {
+  id                    String             @id @default(cuid())
+  organizationId        String
+  organization          Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  // Nome completo civil; visitante pode ter só o primeiro nome.
+  name                  String
+  preferredName         String?
+  // name + preferredName em minúsculas e sem acento, para a busca.
+  searchName            String
+  sex                   Sex?
+  birthDate             DateTime?          @db.Date
+  maritalStatus         MaritalStatus?
+  cpf                   String?
+  otherDocumentType     OtherDocumentType?
+  otherDocumentNumber   String?
+  mobilePhone           String?
+  mobileIsWhatsapp      Boolean            @default(false)
+  secondaryPhone        String?
+  email                 String?
+  postalCode            String?
+  street                String?
+  number                String?
+  complement            String?
+  district              String?
+  city                  String?
+  state                 String?
+  bond                  PersonBond         @default(VISITANTE)
+  // Desde quando está no vínculo atual (indicadores do Painel).
+  bondSince             DateTime?          @db.Date
+  status                PersonStatus       @default(ATIVO)
+  firstVisitDate        DateTime?          @db.Date
+  conversionDate        DateTime?          @db.Date
+  presentationDate      DateTime?          @db.Date
+  isBaptized            Boolean            @default(false)
+  baptismDate           DateTime?          @db.Date
+  baptismChurch         String?
+  infantBaptism         Boolean            @default(false)
+  professionOfFaithDate DateTime?          @db.Date
+  admissionMethodId     String?
+  admissionMethod       ChurchListItem?    @relation(fields: [admissionMethodId], references: [id], onDelete: Restrict)
+  admissionDate         DateTime?          @db.Date
+  originChurch          String?
+  // Legado do cadastro de membros: só leitura até existir a entidade Célula.
+  cellName              String?
+  notes                 String?
+  // Última mudança de celular, telefone, email ou endereço (indicador de contato desatualizado).
+  contactUpdatedAt      DateTime           @default(now())
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  receivables           Receivable[]
+  user                  User?
+  familyMember          FamilyMember?
+  primaryContactOf      Family[]           @relation("FamilyPrimaryContact")
+  relationsAsPerson     PersonRelation[]   @relation("RelationPerson")
+  relationsAsRelative   PersonRelation[]   @relation("RelationRelative")
+  followUps             FollowUp[]
+  events                PersonEvent[]
+  consents              PersonConsent[]    @relation("ConsentSubject")
+  consentsGiven         PersonConsent[]    @relation("ConsentGiver")
+  invites               Invite[]
 
-  @@index([name])
-  @@index([isActive])
+  @@unique([organizationId, cpf])
+  @@index([organizationId, name])
+  @@index([organizationId, status])
+  @@index([birthDate])
+}
+
+// Família = domicílio (RF-F01). Uma família por pessoa (FamilyMember.personId único).
+model Family {
+  id                     String         @id @default(cuid())
+  organizationId         String
+  organization           Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name                   String
+  // Contato principal (RF-F08): o primeiro a entrar; quando ele sai, o próximo adulto pela ordem de
+  // entrada (FamilyMember.createdAt). Vazio quando não há adulto. O endereço dele é o do domicílio (RF-F03).
+  primaryContactPersonId String?
+  primaryContact         Person?        @relation("FamilyPrimaryContact", fields: [primaryContactPersonId], references: [id], onDelete: SetNull)
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  members                FamilyMember[]
+
+  @@index([organizationId])
+}
+
+model FamilyMember {
+  id        String     @id @default(cuid())
+  familyId  String
+  family    Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  personId  String     @unique
+  person    Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
+  role      FamilyRole
+  createdAt DateTime   @default(now())
+
+  @@index([familyId])
+}
+
+// Parentesco entre pessoas, separado do domicílio (RF-F10, RF-F11). PAI_MAE: `personId` é pai/mãe de
+// `relativeId`. CONJUGE: o par em ordem de id (`personId` < `relativeId`), lido nos dois sentidos.
+// `organizationId` é a sede: as duas pessoas são da mesma igreja.
+model PersonRelation {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  personId       String
+  person         Person             @relation("RelationPerson", fields: [personId], references: [id], onDelete: Restrict)
+  relativeId     String
+  relative       Person             @relation("RelationRelative", fields: [relativeId], references: [id], onDelete: Restrict)
+  type           PersonRelationType
+  createdAt      DateTime           @default(now())
+
+  @@unique([personId, relativeId])
+  @@index([relativeId])
+  @@index([organizationId])
+}
+
+// Acompanhamento (D15, RT-B12): contato de cuidado, não confidencial.
+model FollowUp {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  personId       String
+  person         Person       @relation(fields: [personId], references: [id], onDelete: Restrict)
+  date           DateTime     @db.Date
+  type           FollowUpType
+  authorUserId   String
+  author         User         @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+  note           String?
+  createdAt      DateTime     @default(now())
+
+  @@index([personId, date])
+  @@index([organizationId, date])
+}
+
+// Consentimento por finalidade (RF-P02, RF-P09). givenByPersonId = responsável que
+// consentiu pelo menor; nulo quando foi o próprio titular.
+model PersonEvent {
+  id             String          @id @default(cuid())
+  // Organização da pessoa quando o evento aconteceu (na transferência interna, a de origem).
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  personId       String
+  person         Person          @relation(fields: [personId], references: [id], onDelete: Restrict)
+  type           PersonEventType
+  date           DateTime        @db.Date
+  fromBond       PersonBond?
+  toBond         PersonBond?
+  fromStatus     PersonStatus?
+  toStatus       PersonStatus?
+  reasonId       String?
+  reason         ChurchListItem? @relation(fields: [reasonId], references: [id], onDelete: Restrict)
+  note           String?
+  // Transferência: organização de destino ou igreja de destino e carta emitida.
+  details        Json?
+  authorUserId   String
+  author         User            @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+  createdAt      DateTime        @default(now())
+
+  @@index([personId, date])
+  @@index([organizationId, type, date])
+}
+
+model PersonConsent {
+  id               String         @id @default(cuid())
+  organizationId   String
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  personId         String
+  person           Person         @relation("ConsentSubject", fields: [personId], references: [id], onDelete: Cascade)
+  purpose          ConsentPurpose
+  givenByPersonId  String?
+  givenBy          Person?        @relation("ConsentGiver", fields: [givenByPersonId], references: [id], onDelete: Restrict)
+  method           ConsentMethod
+  textVersion      String
+  givenAt          DateTime
+  revokedAt        DateTime?
+  recordedByUserId String?
+  recordedBy       User?          @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  createdAt        DateTime       @default(now())
+
+  @@index([personId, purpose])
+  @@index([givenByPersonId])
+}
+
+// Listas da igreja (RF-S01): ficam na sede e valem para as congregações.
+model ChurchListItem {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  type           ChurchListType
+  name           String
+  sortOrder      Int            @default(0)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  admittedPeople Person[]
+  personEvents   PersonEvent[]
+
+  @@unique([organizationId, type, name])
 }
 
 model Payable {
-  id          String        @id @default(cuid())
-  description String
-  supplierId  String?
-  supplier    Supplier?     @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  categoryId  String?
-  category    Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  dueDate     DateTime
-  amount      Decimal       @db.Decimal(14, 2)
-  status      PayableStatus @default(PENDENTE)
-  settledAmount Decimal?    @db.Decimal(14, 2)
-  settledAt   DateTime?
-  settlementMethod String?
+  id                      String               @id @default(cuid())
+  organizationId          String
+  organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  description             String
+  supplierId              String?
+  supplier                Supplier?            @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  categoryId              String?
+  category                Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  dueDate                 DateTime
+  amount                  Decimal              @db.Decimal(14, 2)
+  status                  PayableStatus        @default(PENDENTE)
+  settledAmount           Decimal?             @db.Decimal(14, 2)
+  settledAt               DateTime?
+  settlementMethod        String?
   settlementBankAccountId String?
-  settlementBankAccount BankAccount? @relation("PayableSettlementBankAccount", fields: [settlementBankAccountId], references: [id], onDelete: SetNull)
-  isRecurring Boolean       @default(false)
-  recurrenceFrequency RecurrenceFrequency?
-  recurrenceCount Int?
-  recurrenceGroupId String?
-  notes       String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  settlementBankAccount   BankAccount?         @relation("PayableSettlementBankAccount", fields: [settlementBankAccountId], references: [id], onDelete: SetNull)
+  isRecurring             Boolean              @default(false)
+  recurrenceFrequency     RecurrenceFrequency?
+  recurrenceCount         Int?
+  recurrenceGroupId       String?
+  notes                   String?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
 
+  @@index([organizationId])
   @@index([supplierId])
   @@index([categoryId])
   @@index([dueDate])
@@ -189,33 +1001,155 @@ model Payable {
 }
 
 model Receivable {
-  id          String           @id @default(cuid())
-  description String
-  source      String
-  memberId    String?
-  member      Member?          @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  categoryId  String?
-  category    Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  dueDate     DateTime
-  amount      Decimal          @db.Decimal(14, 2)
-  status      ReceivableStatus @default(PENDENTE)
-  settledAmount Decimal?       @db.Decimal(14, 2)
-  settledAt   DateTime?
-  settlementMethod String?
+  id                      String               @id @default(cuid())
+  organizationId          String
+  organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  description             String
+  source                  String
+  personId                String?
+  person                  Person?              @relation(fields: [personId], references: [id], onDelete: Restrict)
+  categoryId              String?
+  category                Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  dueDate                 DateTime
+  amount                  Decimal              @db.Decimal(14, 2)
+  status                  ReceivableStatus     @default(PENDENTE)
+  settledAmount           Decimal?             @db.Decimal(14, 2)
+  settledAt               DateTime?
+  settlementMethod        String?
   settlementBankAccountId String?
-  settlementBankAccount BankAccount? @relation("ReceivableSettlementBankAccount", fields: [settlementBankAccountId], references: [id], onDelete: SetNull)
-  isRecurring Boolean          @default(false)
-  recurrenceFrequency RecurrenceFrequency?
-  recurrenceCount Int?
-  recurrenceGroupId String?
-  notes       String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  settlementBankAccount   BankAccount?         @relation("ReceivableSettlementBankAccount", fields: [settlementBankAccountId], references: [id], onDelete: SetNull)
+  isRecurring             Boolean              @default(false)
+  recurrenceFrequency     RecurrenceFrequency?
+  recurrenceCount         Int?
+  recurrenceGroupId       String?
+  notes                   String?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
 
-  @@index([memberId])
+  @@index([organizationId])
+  @@index([personId])
   @@index([categoryId])
   @@index([dueDate])
   @@index([status])
   @@index([recurrenceGroupId])
   @@index([settlementBankAccountId])
+}
+
+// Autorização de acesso do suporte a uma igreja (RF-SP01 a RF-SP09, RT-AB11). Vale para a equipe
+// do suporte, na sede e nas congregações; cada ação fica no log com o nome do atendente. Ativo =
+// status ATIVO e expiresAt no futuro: expirar não precisa de job.
+model SupportGrant {
+  id                   String                @id @default(cuid())
+  churchId             String
+  church               Organization          @relation(fields: [churchId], references: [id], onDelete: Restrict)
+  origin               SupportGrantOrigin
+  status               SupportGrantStatus
+  emergencyKind        SupportEmergencyKind?
+  ticket               String?
+  reason               String
+  // Módulos do catálogo de permissões liberados (pessoas, financeiro, acesso).
+  scope                String[]
+  canWrite             Boolean               @default(false)
+  writeJustification   String?
+  durationHours        Int
+  requestedById        String?
+  requestedBy          User?                 @relation("SupportGrantRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedAt          DateTime              @default(now())
+  // Administrador iEzer que aprovou a escrita ou a emergência (RF-BO35, RF-BO39). Na escrita, os
+  // 7 dias para a igreja responder contam daqui.
+  internalApprovedById String?
+  internalApprovedBy   User?                 @relation("SupportGrantInternalApprovedBy", fields: [internalApprovedById], references: [id], onDelete: Restrict)
+  internalApprovedAt   DateTime?
+  // Admin da igreja que autorizou; o prazo começa aqui (RF-BO36). Nulo na emergência.
+  approvedById         String?
+  approvedBy           User?                 @relation("SupportGrantApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt           DateTime?
+  startsAt             DateTime?
+  expiresAt            DateTime?
+  // Recusa, revogação, encerramento ou cancelamento.
+  closedById           String?
+  closedBy             User?                 @relation("SupportGrantClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+  closedAt             DateTime?
+  closeReason          String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  @@index([churchId, status])
+  @@index([status, expiresAt])
+}
+
+// E-mail rejeitado ou marcado como spam, vindo do webhook do Resend (RT-BB08). A igreja (sede) é
+// achada pelo e-mail no recebimento; nula quando o e-mail não é de ninguém de igreja.
+model EmailEvent {
+  id             String         @id @default(cuid())
+  type           EmailEventType
+  email          String
+  organizationId String?
+  organization   Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  resendEmailId  String?
+  // svix-id do webhook: o Resend reenvia o mesmo evento em caso de falha.
+  webhookId      String         @unique
+  occurredAt     DateTime
+  createdAt      DateTime       @default(now())
+
+  @@index([organizationId, occurredAt])
+  @@index([email, occurredAt])
+}
+
+// Aviso em massa (B13, RF-BO44 a RF-BO49, RT-BB10). O status não é coluna: rascunho sem
+// `publishedAt`; agendado antes de `startsAt`; no ar até `endsAt`; encerrado depois dele ou com
+// `closedAt`. Igrejas suspensas e encerradas nunca veem, qualquer que seja o público.
+model Announcement {
+  id                  String                 @id @default(cuid())
+  title               String
+  body                String
+  linkUrl             String?
+  level               AnnouncementLevel
+  startsAt            DateTime
+  endsAt              DateTime
+  audience            AnnouncementAudience
+  // Só com o público SITUACAO (IMPLANTACAO e/ou ATIVA).
+  churchStatuses      OrganizationStatus[]
+  recipients          AnnouncementRecipients
+  // E-mail aos admins e ao responsável pela conta quando entra no ar (RF-BO46).
+  sendEmail           Boolean                @default(false)
+  emailSentAt         DateTime?
+  emailRecipientCount Int?
+  createdById         String?
+  createdBy           User?                  @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedById       String?
+  publishedBy         User?                  @relation("AnnouncementPublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  publishedAt         DateTime?
+  closedAt            DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  churches            AnnouncementChurch[]
+  views               AnnouncementView[]
+
+  @@index([publishedAt, startsAt, endsAt])
+}
+
+// Igrejas (sedes) escolhidas uma a uma, no público ESCOLHIDAS.
+model AnnouncementChurch {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@id([announcementId, organizationId])
+  @@index([organizationId])
+}
+
+// Quem viu e quem dispensou (RF-BO49): uma linha por usuário e aviso.
+model AnnouncementView {
+  id             String       @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt         DateTime     @default(now())
+  dismissedAt    DateTime?
+
+  @@unique([announcementId, userId])
+  @@index([userId])
 }
