@@ -63,6 +63,7 @@ export async function loadAccessibleOrganizations(
   if (teamRoles) return canUseSupportMode(teamRoles) ? sortOrganizations(await loadSupportOrganizations(teamRoles)) : [];
 
   const assignments = await prisma.userAssignment.findMany({
+    relationLoadStrategy: "join",
     where: { userId, organization: { isActive: true } },
     select: {
       organization: { select: { id: true, name: true, type: true, parentId: true } },
@@ -117,7 +118,13 @@ function headerValue(request: FastifyRequest, name: string) {
 
 // Hook das rotas de dados: resolve a organização ativa contra o que o usuário alcança,
 // nunca contra o que o front diz (RT-AB04).
+import { timeAgenda } from "./agenda-timing.js";
+
 export async function resolveOrganization(request: FastifyRequest, reply: FastifyReply) {
+  return timeAgenda(request, "permissions", () => validateOrganization(request, reply));
+}
+
+async function validateOrganization(request: FastifyRequest, reply: FastifyReply) {
   const team = request.team;
 
   // Termos aceitos antes de qualquer dado (RF-CV06); o aceite é POST /me/termos. A equipe responde
@@ -271,6 +278,7 @@ export function requireChurchPermission(key: PermissionKey) {
 }
 
 export interface RequestContext {
+  agendaSupervisorOrganizationIds?: string[];
   // Sede da organização ativa: dona dos perfis e das listas da igreja.
   churchId: string;
   readOrganizationIds: string[];
@@ -281,6 +289,7 @@ export interface RequestContext {
 
 export function getRequestContext(request: FastifyRequest): RequestContext {
   return {
+    agendaSupervisorOrganizationIds: organizationIdsWith(request, "agenda.privacidade.supervisionar"),
     churchId: getChurchId(request),
     readOrganizationIds: request.access.readOrganizationIds,
     writeOrganizationId: request.access.writeOrganizationId,

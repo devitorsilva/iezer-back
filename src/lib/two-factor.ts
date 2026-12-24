@@ -26,8 +26,8 @@ export async function twoFactorMethods(userId: string) {
 // 2FA obrigatório para quem tem permissão protegida numa organização ativa (RF-CV07). Desde a
 // Sprint 12, o login pelo Google não dispensa o 2FA do iEzer (A3 revisto). O atendente do
 // suporte sempre usa 2FA (RF-SP06), e toda a equipe iEzer só pelo app autenticador (B2).
-export async function requiresTwoFactor(userId: string, db: Prisma.TransactionClient = prisma) {
-  if (await isTeamUser(userId, db)) return true;
+export async function requiresTwoFactor(userId: string, db: Prisma.TransactionClient = prisma, teamUser?: boolean) {
+  if (teamUser ?? await isTeamUser(userId, db)) return true;
 
   const assignment = await db.userAssignment.findFirst({
     where: {

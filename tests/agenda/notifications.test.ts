@@ -99,6 +99,7 @@ test("worker cria notificação in-app e conclui a outbox", async () => {
   });
   const repository = {
     claimDue: async () => [row],
+    stillPublishable: async () => true,
     createInAppNotification: async () => { calls.push("create"); },
     markProcessed: async () => { calls.push("processed"); return { count: 1 }; },
     markFailed: async () => { calls.push("failed"); return { count: 1 }; },

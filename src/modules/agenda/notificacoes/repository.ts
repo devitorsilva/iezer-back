@@ -6,6 +6,17 @@ const CLAIM_LIMIT = 25;
 const LEASE_MS = 5 * 60 * 1000;
 
 export class AgendaNotificationOutboxRepository {
+  async stillPublishable(row: AgendaOutbox, occurrenceId?: string | null) {
+    if (occurrenceId) {
+      return Boolean(await prisma.agendaOccurrence.findFirst({
+        where: { id: occurrenceId, series: { visibility: "PUBLIC" } }, select: { id: true },
+      }));
+    }
+    if (row.aggregateType !== "AgendaEventSeries") return false;
+    return Boolean(await prisma.agendaEventSeries.findFirst({
+      where: { id: row.aggregateId, visibility: "PUBLIC" }, select: { id: true },
+    }));
+  }
   async claimDue(now = new Date(), limit = CLAIM_LIMIT): Promise<AgendaOutbox[]> {
     const leaseUntil = new Date(now.getTime() + LEASE_MS);
     const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));

@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { RequestContext } from "../../../lib/access.js";
 import { runAudited } from "../../../lib/audit.js";
 import { AppError } from "../../../lib/errors.js";
+import { canSeeAgendaSeries } from "../visibility.js";
 import { enqueueAgendaNotifications } from "../notificacoes/outbox.js";
 import { agendaRecipientNotification, loadOccurrenceRecipients, uniqueAgendaRecipients } from "../notificacoes/recipients.js";
 import { reservationSpacePlan } from "../eventos/helpers.js";
@@ -100,7 +101,12 @@ export class OccurrenceService {
 
   async respond(context: RequestContext, id: string, payload: ResponsePayload) {
     return runAudited(context.actor, async (tx, audit) => {
+      const initial = await this.assertOccurrence(context, id, tx);
+      await lockAgendaSeries(tx, initial.seriesId);
       const occurrence = await this.assertOccurrence(context, id, tx);
+      if (occurrence.status === "CANCELADA" || occurrence.series.status === "CANCELADO") {
+        throw new AppError(409, "AGENDA_OCCURRENCE_CANCELLED", "Não é possível responder a uma ocorrência cancelada.");
+      }
       const actorPersonId = await this.actorPersonId(tx, context);
       const targetPersonId = payload.personId ?? actorPersonId;
       if (!targetPersonId) throw new AppError(403, "MEMBER_ACCESS_REQUIRED", "Sua conta não está vinculada a um membro.");
@@ -131,9 +137,16 @@ export class OccurrenceService {
 
   async setScale(context: RequestContext, id: string, payload: ScalePayload) {
     return runAudited(context.actor, async (tx, audit) => {
+      const initial = await this.assertOccurrence(context, id, tx);
+      await lockAgendaSeries(tx, initial.seriesId);
       const occurrence = await this.assertOccurrence(context, id, tx);
       const actorPersonId = await this.actorPersonId(tx, context);
-      const manager = this.isManager(context, occurrence, "agenda.escala.gerenciar");
+      const selfResponse = payload.items.length === 1 && payload.items[0].personId === actorPersonId &&
+        payload.items[0].status !== "PENDENTE" && occurrence.scale.some((item) => item.personId === actorPersonId);
+      const manager = !selfResponse && this.isManager(context, occurrence, "agenda.escala.gerenciar");
+      if (!manager && (occurrence.series.status !== "PUBLICADO" || occurrence.status !== "AGENDADA" || new Date() >= occurrence.startsAt)) {
+        throw new AppError(409, "SCALE_RESPONSE_WINDOW_CLOSED", "A escala só pode ser respondida antes do início do evento.");
+      }
       if (!canSelfRespondToScale({ manager, actorPersonId, items: payload.items, existingPersonIds: occurrence.scale.map((item) => item.personId) })) {
         throw new AppError(403, "AGENDA_SCALE_FORBIDDEN", "Você só pode responder à própria escala existente.");
       }
@@ -146,7 +159,7 @@ export class OccurrenceService {
         saved.push(row);
         if (item.status === "ACEITO") await tx.agendaOccurrenceResponse.upsert({ where: { occurrenceId_personId: { occurrenceId: id, personId: item.personId } }, create: { occurrenceId: id, personId: item.personId, response: "VOU", respondedAt: new Date(), recordedById: context.actor.userId }, update: { response: "VOU", respondedAt: new Date(), recordedById: context.actor.userId } });
       }
-      if (manager && occurrence.series.status === "PUBLICADO") {
+      if (manager && occurrence.series.status === "PUBLICADO" && occurrence.series.visibility === "PUBLIC") {
         const affectedPersonIds = [...new Set([...previousPersonIds, ...payload.items.map((item) => item.personId)])];
         const people = await tx.person.findMany({ where: { id: { in: affectedPersonIds }, organizationId: occurrence.series.organizationId }, include: { user: { select: { id: true, status: true } } } });
         const version = [...saved.map((item) => item.updatedAt), ...occurrence.scale.map((item) => item.updatedAt)]
@@ -187,11 +200,12 @@ export class OccurrenceService {
 
   private async assertOccurrence(context: RequestContext, id: string, db: OccurrenceDb) {
     const occurrence = await this.repository.find(id, context.readOrganizationIds, db);
-    if (!occurrence) throw new AppError(404, "AGENDA_OCCURRENCE_NOT_FOUND", "Ocorrência não encontrada.");
+    if (!occurrence || !canSeeAgendaSeries(context, occurrence.series)) throw new AppError(404, "AGENDA_OCCURRENCE_NOT_FOUND", "Ocorrência não encontrada.");
     return occurrence;
   }
 
   private isManager(context: RequestContext, occurrence: OccurrenceDetail, permission = "agenda.editar") {
+    if (occurrence.series.visibility !== "PUBLIC") return occurrence.series.createdById === context.actor.userId;
     return context.permissions.has(permission as never) || occurrence.series.createdById === context.actor.userId || occurrence.series.leaders.some((leader) => leader.person.user?.id === context.actor.userId);
   }
 

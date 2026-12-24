@@ -1,6 +1,9 @@
 import type { PermissionDefinition } from "./types.js";
 
 export const agendaPermissions = [
+  { key: "agenda.privacidade.lider", name: "Agenda privada por padrão", description: "Criar eventos visíveis ao autor e supervisores por padrão", module: "agenda", protected: false, dependsOn: [], factory: [] },
+  { key: "agenda.privacidade.supervisionar", name: "Supervisionar eventos privados", description: "Ver eventos compartilhados com supervisores", module: "agenda", protected: false, dependsOn: [], factory: ["PASTOR"] },
+  { key: "agenda.grupos.gerenciar", name: "Gerenciar grupos", description: "Cadastrar grupos de membros da organização", module: "agenda", protected: false, dependsOn: [], factory: ["PASTOR"] },
   { key: "agenda.ver", name: "Ver agenda", description: "Acessar eventos publicados e seus detalhes autorizados", module: "agenda", protected: false, dependsOn: [], factory: ["PASTOR"] },
   { key: "agenda.criar", name: "Criar eventos", description: "Criar eventos e recorrencias em rascunho", module: "agenda", protected: false, dependsOn: ["agenda.ver"], factory: ["PASTOR"] },
   { key: "agenda.editar", name: "Editar eventos", description: "Alterar eventos e ocorrencias autorizados", module: "agenda", protected: false, dependsOn: ["agenda.ver"], factory: ["PASTOR"] },

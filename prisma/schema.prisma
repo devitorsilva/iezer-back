@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -459,6 +460,7 @@ model LoginLock {
 
 // Sede (parentId nulo) ou congregação (parentId aponta para a sede). Dois níveis só.
 model Organization {
+  agendaMemberGroups AgendaMemberGroup[]
   id                      String                @id @default(cuid())
   name                    String
   slug                    String                @unique
@@ -919,7 +921,32 @@ model Person {
   @@index([birthDate])
 }
 
+enum AgendaVisibility {
+  PUBLIC
+  PRIVATE
+  SUPERVISORS
+}
+
+model AgendaMemberGroup {
+  id             String  @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  isActive       Boolean @default(true)
+  memberIds      String[]
+
+  @@unique([organizationId, name])
+}
+
+model AgendaEventBanner {
+  seriesId String @id
+  dataUrl  String
+  series   AgendaEventSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+}
+
 model AgendaEventSeries {
+  visibility AgendaVisibility @default(PUBLIC)
+  banner AgendaEventBanner?
   id                    String                      @id @default(cuid())
   organizationId        String
   organization          Organization                @relation(fields: [organizationId], references: [id], onDelete: Restrict)
