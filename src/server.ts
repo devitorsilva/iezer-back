@@ -1,3 +1,4 @@
+// Ponto de entrada do servidor HTTP iEzer.
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { startAnnouncementEmailDispatcher } from "./modules/admin/avisos/envio.js";
