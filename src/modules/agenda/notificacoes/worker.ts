@@ -20,6 +20,10 @@ export class AgendaNotificationOutboxWorker {
   private async processOne(row: AgendaOutbox, now: Date) {
     try {
       if (!isAgendaNotificationPayload(row.payload)) throw new Error("Payload de notificação da Agenda inválido.");
+      if (!await this.repository.stillPublishable(row, row.payload.inApp?.occurrenceId)) {
+        await this.repository.markProcessed(row.id, now);
+        return;
+      }
 
       if (row.payload.inApp) await this.repository.createInAppNotification(row, row.payload.inApp);
 

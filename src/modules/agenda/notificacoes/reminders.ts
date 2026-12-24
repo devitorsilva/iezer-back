@@ -19,6 +19,7 @@ export async function enqueueDueAgendaReminders(now = new Date()) {
       where: {
         series: {
           status: "PUBLICADO",
+          visibility: "PUBLIC",
           occurrences: { some: { status: "AGENDADA", startsAt: { gt: now, lte: horizon } } },
         },
       },

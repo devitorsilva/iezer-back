@@ -24,6 +24,8 @@ export const recurrenceSchema = z.object({
 });
 
 const eventPayloadBaseSchema = z.object({
+  visibility: z.enum(["PUBLIC", "PRIVATE", "SUPERVISORS"]).optional(),
+  bannerDataUrl: z.string().max(6990550).regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable().optional(),
   title: z.string().trim().min(2).max(160),
   description: optionalText,
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -48,6 +50,13 @@ export const eventPayloadSchema = eventPayloadBaseSchema.superRefine((value, ctx
 });
 
 export const eventUpdateSchema = eventPayloadBaseSchema.partial().extend({
+  allDay: z.boolean().optional(),
+  timezone: z.string().trim().min(1).optional(),
+  participantVisibility: z.enum(["SOMENTE_LIDERES", "NOMES", "NOMES_E_RESPOSTAS"]).optional(),
+  leaderIds: z.array(cuid).optional(),
+  participants: z.array(z.object({ personId: cuid, type: z.enum(["CONVIDADO", "CONVOCADO"]) })).optional(),
+  reminderMinutes: z.array(z.coerce.number().int().nonnegative()).optional(),
+  spaceIds: z.array(cuid).optional(),
   recurrence: recurrenceSchema.nullable().optional(),
   scope: z.enum(["THIS", "THIS_AND_FUTURE", "SERIES"]).default("SERIES"),
   occurrenceId: cuid.optional(),
@@ -59,6 +68,8 @@ export const eventUpdateSchema = eventPayloadBaseSchema.partial().extend({
 });
 
 export const eventListQuerySchema = z.object({ from: z.coerce.date(), to: z.coerce.date() }).refine((v) => v.to > v.from, { message: "Intervalo inválido." });
+export const eventAvailabilitySchema = eventPayloadBaseSchema.pick({ startsAt: true, endsAt: true, timezone: true, recurrence: true })
+  .refine((value) => value.endsAt > value.startsAt, { message: "Intervalo inválido." });
 export const eventDetailQuerySchema = z.object({ occurrenceId: cuid.optional() });
 export const idParamsSchema = z.object({ id: cuid });
 export const cancelSchema = z.object({

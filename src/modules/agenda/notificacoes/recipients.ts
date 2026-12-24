@@ -90,5 +90,5 @@ export async function loadOccurrenceRecipients(
     ...occurrence.series.participants.map((item) => item.person),
     ...occurrence.scale.map((item) => item.person),
   ];
-  return { occurrence, recipients: uniqueAgendaRecipients(people) };
+  return { occurrence, recipients: occurrence.series.visibility === "PUBLIC" ? uniqueAgendaRecipients(people) : [] };
 }

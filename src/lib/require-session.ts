@@ -36,7 +36,13 @@ declare module "fastify" {
 // Conta da equipe iEzer (RT-BB03): sessão cai após 12h sem uso e o 2FA vale só pelo app
 // autenticador; sem ele, só /api/me e /api/admin/me respondem. Conta de igreja suspensa ou
 // encerrada recebe 403 CHURCH_SUSPENDED em tudo.
+import { timeAgenda } from "./agenda-timing.js";
+
 export async function requireSession(request: FastifyRequest, reply: FastifyReply) {
+  return timeAgenda(request, "session", () => validateSession(request, reply));
+}
+
+async function validateSession(request: FastifyRequest, reply: FastifyReply) {
   const { headers, response } = await auth.api.getSession({
     headers: fromNodeHeaders(request.headers),
     returnHeaders: true,
@@ -106,7 +112,7 @@ export async function requireSession(request: FastifyRequest, reply: FastifyRepl
       });
     }
 
-    if (!meRoute && !response.user.twoFactorEnabled && (await requiresTwoFactor(response.user.id))) {
+    if (!meRoute && !response.user.twoFactorEnabled && (await requiresTwoFactor(response.user.id, undefined, false))) {
       return reply.code(403).send({
         statusCode: 403,
         code: TWO_FACTOR_SETUP_REQUIRED_CODE,

@@ -1,5 +1,8 @@
 import type { AgendaParticipantType, Prisma } from "@prisma/client";
 import { requireWriteOrganization, type RequestContext } from "../../../lib/access.js";
+import { canSeeAgendaSeries, visibleAgendaSeries } from "../visibility.js";
+import { saveEventBanner } from "./banner.js";
+import { prisma as bannerPrisma } from "../../../lib/prisma.js";
 import { runAudited } from "../../../lib/audit.js";
 import { AppError } from "../../../lib/errors.js";
 import { enqueueAgendaNotifications } from "../notificacoes/outbox.js";
@@ -27,11 +30,11 @@ function hasAny(context: RequestContext, permissions: string[]) {
   return permissions.some((permission) => context.permissions.has(permission as never));
 }
 
-function eventSnapshot(event: { id: string; title: string; status: string; startsAt: Date; endsAt: Date }) {
-  return { id: event.id, title: event.title, status: event.status, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() };
+function eventSnapshot(event: { id: string; title: string; status: string; visibility: string; startsAt: Date; endsAt: Date }) {
+  return { id: event.id, title: event.title, status: event.status, visibility: event.visibility, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() };
 }
 
-function recurrenceDates(payload: EventPayload) {
+function recurrenceDates(payload: Pick<EventPayload, "startsAt" | "timezone" | "recurrence">) {
   if (!payload.recurrence) return [payload.startsAt];
   return expandRecurrence(
     { ...payload.recurrence, timezone: payload.timezone },
@@ -48,14 +51,16 @@ function mapSummary(row: Awaited<ReturnType<EventRepository["list"]>>[number]) {
   return {
     id: row.id,
     seriesId: row.seriesId,
+    visibility: row.series.visibility,
+    hasBanner: Boolean(row.series.banner),
     title: row.titleOverride ?? row.series.title,
     color: row.colorOverride ?? row.series.color,
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
     allDay: row.series.allDay,
-    status: row.status,
+    status: row.status === "CONCLUIDA" ? "CONCLUIDO" : row.series.status,
     organization: row.series.organization,
-    locationName: row.series.locationType === "INTERNO" ? internalNames.join(", ") || null : row.externalLocationName ?? row.series.externalLocationName,
+    locationName: (row.locationTypeOverride ?? row.series.locationType) === "INTERNO" ? internalNames.join(", ") || null : row.externalLocationName ?? row.series.externalLocationName,
   };
 }
 
@@ -71,17 +76,22 @@ function mapDetail(
     ?? event.occurrences.find((item) => item.status === "AGENDADA" && item.endsAt >= new Date())
     ?? event.occurrences[0];
   const currentPerson = event.participants.find((item) => item.person.user?.id === currentUserId);
-  const currentResponse = selectedOccurrence?.responses.find((item) => item.personId === currentPerson?.personId);
   const currentScale = selectedOccurrence?.scale.find((item) => item.person.user?.id === currentUserId);
+  const currentResponse = selectedOccurrence?.responses.find((item) => item.personId === (currentPerson?.personId ?? currentScale?.personId));
+  const locationType = selectedOccurrence?.locationTypeOverride ?? event.locationType;
+  const reservations = selectedOccurrence?.reservations.filter((item) => item.status === "ATIVA") ?? [];
+  const externalLocationName = locationType === "EXTERNO" ? selectedOccurrence?.externalLocationName ?? event.externalLocationName : null;
   const base = {
-    id: event.id, organization: event.organization, createdBy: event.createdBy, title: event.title,
-    description: event.description, color: event.color, status: event.status, allDay: event.allDay,
+    id: event.id, organization: event.organization, createdBy: event.createdBy, title: selectedOccurrence?.titleOverride ?? event.title,
+    description: selectedOccurrence?.descriptionOverride ?? event.description, color: selectedOccurrence?.colorOverride ?? event.color, status: event.status, allDay: event.allDay,
+    visibility: event.visibility, hasBanner: Boolean(event.banner),
     timezone: event.timezone, startsAt: (selectedOccurrence?.startsAt ?? event.startsAt).toISOString(), endsAt: (selectedOccurrence?.endsAt ?? event.endsAt).toISOString(),
-    locationType: event.locationType, externalLocationName: event.externalLocationName, externalAddress: event.externalAddress,
+    locationType, externalLocationName, externalAddress: locationType === "EXTERNO" ? selectedOccurrence?.externalAddress ?? event.externalAddress : null,
     recurrence: event.rrule ? JSON.parse(event.rrule) : null, participantVisibility: event.participantVisibility,
     occurrenceId: selectedOccurrence?.id ?? null,
-    locationName: selectedOccurrence?.reservations.filter((item) => item.status === "ATIVA").map((item) => item.space.name).join(", ") || event.externalLocationName,
-    spaceIds: selectedOccurrence?.reservations.filter((item) => item.status === "ATIVA").map((item) => item.spaceId) ?? [],
+    occurrenceStatus: selectedOccurrence?.status ?? null,
+    locationName: locationType === "INTERNO" ? reservations.map((item) => item.space.name).join(", ") || null : externalLocationName,
+    spaceIds: reservations.map((item) => item.spaceId),
     scale: manager ? selectedOccurrence?.scale.map((item) => ({ id: item.personId, name: item.person.preferredName ?? item.person.name, status: item.status, accepted: item.status === "PENDENTE" ? null : item.status === "ACEITO" })) ?? [] : [],
     attendance: manager ? selectedOccurrence?.attendances.map((item) => ({ id: item.personId, name: item.person.preferredName ?? item.person.name, status: item.status })) ?? [] : [],
     currentUserResponse: currentResponse?.response === "PENDENTE" ? null : currentResponse?.response ?? null,
@@ -89,12 +99,15 @@ function mapDetail(
     currentUserPersonId: currentPerson?.personId ?? currentScale?.personId ?? null,
     currentUserIsScaled: Boolean(currentScale),
     currentUserScaleAccepted: !currentScale || currentScale.status === "PENDENTE" ? null : currentScale.status === "ACEITO",
-    canManage: role === "LEADER" || Boolean(context?.permissions.has("agenda.editar")),
-    canPublish: Boolean(context?.permissions.has("agenda.publicar")),
-    canCancel: Boolean(context?.permissions.has("agenda.cancelar")),
-    canCancelOccurrence: role === "LEADER" || Boolean(context?.permissions.has("agenda.cancelar")),
-    canCancelSeries: Boolean(context?.permissions.has("agenda.cancelar")),
-    canRegisterAttendance: role === "LEADER" || Boolean(context?.permissions.has("agenda.presenca.registrar")),
+    canManage: role === "LEADER" || (role === "MANAGER" && Boolean(context?.permissions.has("agenda.editar"))),
+    canPublish: role === "MANAGER" && Boolean(context?.permissions.has("agenda.publicar")),
+    canRemoveDraft: event.status === "RASCUNHO" && role === "MANAGER"
+      && Boolean(context?.permissions.has("agenda.editar"))
+      && (event.createdById === currentUserId || Boolean(context?.permissions.has("agenda.publicar"))),
+    canCancel: role === "MANAGER" && Boolean(context?.permissions.has("agenda.cancelar")),
+    canCancelOccurrence: role === "LEADER" || (role === "MANAGER" && Boolean(context?.permissions.has("agenda.cancelar"))),
+    canCancelSeries: role === "MANAGER" && Boolean(context?.permissions.has("agenda.cancelar")),
+    canRegisterAttendance: role === "LEADER" || (role === "MANAGER" && Boolean(context?.permissions.has("agenda.presenca.registrar"))),
     reminders: event.reminders.map((item) => ({ minutesBefore: item.minutesBefore, inApp: item.inApp, email: item.email })),
     occurrences: event.occurrences.map((occurrence) => ({
       id: occurrence.id, sequence: occurrence.sequence, startsAt: occurrence.startsAt.toISOString(), endsAt: occurrence.endsAt.toISOString(), status: occurrence.status,
@@ -150,9 +163,29 @@ async function reserveSpaces(db: AgendaDb, organizationId: string, occurrenceIds
   if (!spaceIds.length) return;
   const spaces = await db.agendaSpace.findMany({ where: { id: { in: spaceIds }, organizationId, isActive: true } });
   if (spaces.length !== new Set(spaceIds).size) throw new AppError(400, "INVALID_AGENDA_SPACE", "Um ou mais espaços não pertencem à organização ou estão inativos.");
-  for (const occurrence of occurrenceIds) {
-    await db.agendaReservation.createMany({ data: spaces.map((space) => ({ organizationId, spaceId: space.id, occurrenceId: occurrence.id, kind: "EVENTO", startsAt: occurrence.startsAt, endsAt: occurrence.endsAt, effectiveStartsAt: new Date(occurrence.startsAt.getTime() - space.preparationMinutes * 60_000), effectiveEndsAt: new Date(occurrence.endsAt.getTime() + space.cleanupMinutes * 60_000), createdById })) });
+  const reservations = occurrenceIds.flatMap((occurrence) => spaces.map((space) => ({
+    organizationId,
+    spaceId: space.id,
+    occurrenceId: occurrence.id,
+    kind: "EVENTO" as const,
+    startsAt: occurrence.startsAt,
+    endsAt: occurrence.endsAt,
+    effectiveStartsAt: new Date(occurrence.startsAt.getTime() - space.preparationMinutes * 60_000),
+    effectiveEndsAt: new Date(occurrence.endsAt.getTime() + space.cleanupMinutes * 60_000),
+    createdById,
+  })));
+  const batchSize = 1000;
+  for (let offset = 0; offset < reservations.length; offset += batchSize) {
+    await db.agendaReservation.createMany({ data: reservations.slice(offset, offset + batchSize) });
   }
+}
+
+function eventVisibility(context: RequestContext, requested?: EventPayload["visibility"]) {
+  const leader = context.permissions.has("agenda.privacidade.lider");
+  if (requested === "PUBLIC" && leader && !context.permissions.has("agenda.publicar")) {
+    throw new AppError(403, "AGENDA_VISIBILITY_FORBIDDEN", "Você não pode tornar o evento público.");
+  }
+  return requested ?? (leader ? "SUPERVISORS" : "PUBLIC");
 }
 
 export class EventService {
@@ -160,7 +193,19 @@ export class EventService {
 
   async list(context: RequestContext, query: EventListQuery) {
     const includeDrafts = hasAny(context, ["agenda.editar", "agenda.publicar"]);
-    return (await this.repository.list(context.readOrganizationIds, query.from, query.to, includeDrafts)).map(mapSummary);
+    return (await this.repository.list(context.readOrganizationIds, query.from, query.to, includeDrafts, visibleAgendaSeries(context), context.actor.userId)).map(mapSummary);
+  }
+
+  async banner(context: RequestContext, id: string) {
+    const banner = await bannerPrisma.agendaEventBanner.findFirst({
+      where: { seriesId: id, series: { organizationId: { in: context.readOrganizationIds }, AND: [
+        visibleAgendaSeries(context),
+        { OR: [{ status: { not: "RASCUNHO" } }, { visibility: "SUPERVISORS" }, ...(context.actor.userId ? [{ createdById: context.actor.userId }] : [])] },
+      ] } },
+      select: { dataUrl: true },
+    });
+    if (!banner) throw new AppError(404, "AGENDA_BANNER_NOT_FOUND", "Banner não encontrado.");
+    return { bannerDataUrl: banner.dataUrl };
   }
 
   async get(context: RequestContext, id: string, occurrenceId?: string) {
@@ -169,9 +214,35 @@ export class EventService {
       throw new AppError(404, "AGENDA_OCCURRENCE_NOT_FOUND", "Ocorrência não encontrada.");
     }
     const role = await this.accessRole(context, event);
-    if (event.status === "RASCUNHO" && role !== "MANAGER" && role !== "LEADER") throw new AppError(404, "AGENDA_EVENT_NOT_FOUND", "Evento não encontrado.");
-    if (event.status !== "RASCUNHO" && role === "SUMMARY") throw new AppError(403, "AGENDA_EVENT_DETAIL_FORBIDDEN", "Os detalhes deste evento são restritos aos participantes.");
+    if (event.visibility !== "SUPERVISORS" && event.status === "RASCUNHO" && role !== "MANAGER" && role !== "LEADER") throw new AppError(404, "AGENDA_EVENT_NOT_FOUND", "Evento não encontrado.");
+    if (event.visibility !== "SUPERVISORS" && event.status !== "RASCUNHO" && role === "SUMMARY") throw new AppError(403, "AGENDA_EVENT_DETAIL_FORBIDDEN", "Os detalhes deste evento são restritos aos participantes.");
     return mapDetail(event, role, context.actor.userId, occurrenceId, context);
+  }
+
+  async availability(context: RequestContext, payload: Pick<EventPayload, "startsAt" | "endsAt" | "timezone" | "recurrence">) {
+    const organizationId = requireWriteOrganization(context);
+    const organization = await bannerPrisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } });
+    const dates = recurrenceDates({ ...payload, timezone: organization.timezone });
+    if (!dates.length) return { conflicts: [] };
+    const duration = payload.endsAt.getTime() - payload.startsAt.getTime();
+    const spaces = await bannerPrisma.agendaSpace.findMany({ where: { organizationId, isActive: true }, select: { id: true, preparationMinutes: true, cleanupMinutes: true } });
+    const reservations = await bannerPrisma.agendaReservation.findMany({
+      where: { organizationId, status: "ATIVA", spaceId: { in: spaces.map((space) => space.id) },
+        effectiveStartsAt: { lt: new Date(dates.at(-1)!.getTime() + duration + Math.max(0, ...spaces.map((s) => s.cleanupMinutes)) * 60_000) },
+        effectiveEndsAt: { gt: new Date(dates[0].getTime() - Math.max(0, ...spaces.map((s) => s.preparationMinutes)) * 60_000) } },
+      select: { spaceId: true, effectiveStartsAt: true, effectiveEndsAt: true },
+    });
+    return { conflicts: spaces.flatMap((space) => {
+      const booked = reservations.filter((item) => item.spaceId === space.id);
+      const before = space.preparationMinutes * 60_000;
+      const after = duration + space.cleanupMinutes * 60_000;
+      const conflict = dates.find((date, index) => {
+        const start = date.getTime();
+        return (index > 0 && dates[index - 1].getTime() + after > start - before)
+          || booked.some((item) => item.effectiveStartsAt.getTime() < start + after && item.effectiveEndsAt.getTime() > start - before);
+      });
+      return conflict ? [{ spaceId: space.id, startsAt: conflict.toISOString() }] : [];
+    }) };
   }
 
   async create(context: RequestContext, payload: EventPayload) {
@@ -190,6 +261,7 @@ export class EventService {
       const horizon = addUtcMonths(payload.startsAt, 12);
       const event = await tx.agendaEventSeries.create({ data: {
         organizationId, createdById: context.actor.userId!, title: payload.title, description: payload.description,
+        visibility: eventVisibility(context, payload.visibility),
         color: payload.color, allDay: payload.allDay, timezone: payload.timezone, startsAt: payload.startsAt,
         endsAt: payload.endsAt, locationType: payload.locationType, externalLocationName: payload.externalLocationName,
         externalAddress: payload.externalAddress, rrule: rruleValue(payload), recurrenceUntil: payload.recurrence?.endsAtLocal || payload.recurrence?.count ? dates.at(-1) : null,
@@ -201,6 +273,7 @@ export class EventService {
       }, include: { occurrences: true } });
       await reserveSpaces(tx, organizationId, event.occurrences, payload.spaceIds, context.actor.userId!);
       if (participants.length) await tx.agendaOccurrenceResponse.createMany({ data: event.occurrences.flatMap((occurrence) => participants.map((participant) => ({ occurrenceId: occurrence.id, personId: participant.personId }))) });
+      await saveEventBanner(tx, event.id, payload.bannerDataUrl);
       await audit({ organizationId, module: "AGENDA", action: "criar_evento", targetType: "AgendaEventSeries", targetId: event.id, after: eventSnapshot(event), personIds: [...leaderIds, ...participants.map((item) => item.personId)] });
       const created = await this.assertEvent(context, event.id, tx);
       return mapDetail(created, "MANAGER", context.actor.userId, undefined, context);
@@ -211,6 +284,11 @@ export class EventService {
     return this.withReservationConflict(runAudited(context.actor, async (tx, audit) => {
       await lockAgendaSeries(tx, id);
       const existing = await this.assertEvent(context, id, tx);
+      if (payload.visibility !== undefined && payload.visibility !== existing.visibility) {
+        if (existing.createdById !== context.actor.userId || payload.scope === "THIS") throw new AppError(403, "AGENDA_VISIBILITY_FORBIDDEN", "Somente o autor pode alterar a visibilidade da série.");
+        eventVisibility(context, payload.visibility);
+      }
+      if (payload.scope === "THIS" && payload.bannerDataUrl !== undefined) throw new AppError(400, "AGENDA_BANNER_SCOPE", "O banner pertence à série.");
       await this.assertCanManage(context, existing, tx, payload.scope === "SERIES" && (payload.recurrence !== undefined || payload.leaderIds !== undefined));
       const before = eventSnapshot(existing);
       const newParticipantIds = payload.scope !== "THIS" && payload.participants
@@ -219,17 +297,26 @@ export class EventService {
             payload.participants,
           )
         : [];
+      let occurrenceMaterialChange: boolean | undefined;
       if (payload.scope === "THIS") {
         const occurrence = await this.occurrenceOf(tx, existing.id, payload.occurrenceId!);
         const nextStartsAt = payload.startsAt ?? occurrence.startsAt;
         const nextEndsAt = payload.endsAt ?? occurrence.endsAt;
+        const spaces = new Set(existing.occurrences.find((item) => item.id === occurrence.id)
+          ?.reservations.filter((item) => item.status === "ATIVA").map((item) => item.spaceId));
+        occurrenceMaterialChange = nextStartsAt.getTime() !== occurrence.startsAt.getTime()
+          || nextEndsAt.getTime() !== occurrence.endsAt.getTime()
+          || (payload.locationType !== undefined && payload.locationType !== (occurrence.locationTypeOverride ?? existing.locationType))
+          || (payload.externalLocationName !== undefined && payload.externalLocationName !== (occurrence.externalLocationName ?? existing.externalLocationName))
+          || (payload.externalAddress !== undefined && payload.externalAddress !== (occurrence.externalAddress ?? existing.externalAddress))
+          || (payload.spaceIds !== undefined && (new Set(payload.spaceIds).size !== spaces.size || payload.spaceIds.some((id) => !spaces.has(id))));
         if (nextEndsAt <= nextStartsAt) throw new AppError(400, "INVALID_EVENT_INTERVAL", "O término deve ser posterior ao início.");
         await tx.agendaOccurrence.update({ where: { id: occurrence.id }, data: {
           startsAt: payload.startsAt, endsAt: payload.endsAt, titleOverride: payload.title,
           descriptionOverride: payload.description, colorOverride: payload.color,
           locationTypeOverride: payload.locationType, externalLocationName: payload.externalLocationName, externalAddress: payload.externalAddress,
         } });
-        if (isMaterialChange(payload)) {
+        if (occurrenceMaterialChange) {
           await this.reconcileOccurrenceReservations(tx, {
             organizationId: existing.organizationId,
             occurrenceId: occurrence.id,
@@ -240,7 +327,7 @@ export class EventService {
             actorId: context.actor.userId!,
           });
         }
-        if (isMaterialChange(payload)) await this.resetOccurrence(tx, occurrence.id);
+        if (occurrenceMaterialChange) await this.resetOccurrence(tx, occurrence.id);
       } else if (payload.scope === "THIS_AND_FUTURE") {
         const pivot = await this.occurrenceOf(tx, existing.id, payload.occurrenceId!);
         const splitStartsAt = payload.startsAt ?? pivot.startsAt;
@@ -251,6 +338,7 @@ export class EventService {
         const newSeries = await tx.agendaEventSeries.create({ data: {
           organizationId: existing.organizationId, createdById: existing.createdById, title: payload.title ?? existing.title,
           description: payload.description ?? existing.description, color: payload.color ?? existing.color, status: existing.status,
+          visibility: payload.visibility ?? existing.visibility,
           allDay: payload.allDay ?? existing.allDay, timezone: payload.timezone ?? existing.timezone,
           startsAt: splitStartsAt, endsAt: payload.endsAt ?? pivot.endsAt,
           locationType: payload.locationType ?? existing.locationType, externalLocationName: payload.externalLocationName ?? existing.externalLocationName,
@@ -258,6 +346,7 @@ export class EventService {
           rrule: splitRrule,
           participantVisibility: payload.participantVisibility ?? existing.participantVisibility,
         } });
+        await saveEventBanner(tx, newSeries.id, payload.bannerDataUrl === undefined ? (await tx.agendaEventBanner.findUnique({ where: { seriesId: existing.id } }))?.dataUrl : payload.bannerDataUrl);
         await tx.agendaOccurrence.updateMany({ where: { seriesId: existing.id, startsAt: { gte: pivot.startsAt } }, data: { seriesId: newSeries.id } });
         if (existing.rrule) {
           const lastPrevious = await tx.agendaOccurrence.findFirst({
@@ -339,7 +428,7 @@ export class EventService {
               payload.timezone ?? existing.timezone,
             ) : null;
         await tx.agendaEventSeries.update({ where: { id }, data: {
-          title: payload.title, description: payload.description, color: payload.color, allDay: payload.allDay,
+          title: payload.title, description: payload.description, color: payload.color, allDay: payload.allDay, visibility: payload.visibility,
           timezone: payload.timezone, startsAt: payload.startsAt, endsAt: payload.endsAt, locationType: payload.locationType,
           externalLocationName: payload.externalLocationName, externalAddress: payload.externalAddress,
           participantVisibility: payload.participantVisibility,
@@ -412,8 +501,24 @@ export class EventService {
           for (const occurrence of future) await this.resetOccurrence(tx, occurrence.id);
         }
       }
+      if (payload.scope === "SERIES") await saveEventBanner(tx, id, payload.bannerDataUrl);
       const updated = await this.assertEvent(context, payload.scope === "THIS_AND_FUTURE" ? (await tx.agendaOccurrence.findUnique({ where: { id: payload.occurrenceId! }, select: { seriesId: true } }))!.seriesId : id, tx);
-      if (existing.status === "PUBLICADO" && isMaterialChange(payload)) {
+      if (existing.visibility === "PUBLIC" && updated.visibility !== "PUBLIC") {
+        const occurrenceIds = updated.occurrences.map((item) => item.id);
+        await tx.agendaNotification.deleteMany({ where: {
+          organizationId: updated.organizationId,
+          OR: [{ linkUrl: `/app/agenda/eventos/${updated.id}` }, { occurrenceId: { in: occurrenceIds } }],
+        } });
+        await tx.agendaOutbox.updateMany({ where: {
+          organizationId: updated.organizationId,
+          status: { in: ["PENDENTE", "PROCESSANDO"] },
+          OR: [
+            { aggregateType: "AgendaEventSeries", aggregateId: updated.id },
+            ...occurrenceIds.map((occurrenceId) => ({ idempotencyKey: { contains: `:${occurrenceId}:` } })),
+          ],
+        }, data: { status: "PROCESSADO", processedAt: new Date() } });
+      }
+      if (existing.status === "PUBLICADO" && (occurrenceMaterialChange ?? isMaterialChange(payload))) {
         const affectedIds = payload.scope === "THIS"
           ? [payload.occurrenceId!]
           : updated.occurrences.filter((occurrence) => occurrence.startsAt >= new Date() && occurrence.status === "AGENDADA").map((occurrence) => occurrence.id);
@@ -423,7 +528,7 @@ export class EventService {
         await this.notifyNewParticipants(tx, updated, newParticipantIds);
       }
       await audit({ organizationId: existing.organizationId, module: "AGENDA", action: "editar_evento", targetType: "AgendaEventSeries", targetId: updated.id, before, after: eventSnapshot(updated) });
-      return mapDetail(updated, "MANAGER", context.actor.userId, undefined, context);
+      return mapDetail(updated, "MANAGER", context.actor.userId, payload.occurrenceId, context);
     }));
   }
 
@@ -432,6 +537,7 @@ export class EventService {
     return runAudited(context.actor, async (tx, audit) => {
       await lockAgendaSeries(tx, id);
       const event = await this.assertEvent(context, id, tx);
+      if (event.visibility !== "PUBLIC" && event.createdById !== context.actor.userId) throw new AppError(403, "AGENDA_MANAGEMENT_FORBIDDEN", "Você não pode publicar este evento.");
       if (event.status !== "RASCUNHO") throw new AppError(409, "EVENT_ALREADY_PUBLISHED", "Somente rascunhos podem ser publicados.");
       const updated = await this.repository.setStatus(id, "PUBLICADO", tx);
       const recipients = new Map<string, { person: EventDetail["leaders"][number]["person"] }>();
@@ -443,6 +549,7 @@ export class EventService {
         for (const person of scaledPeople) recipients.set(person.id, { person });
       }
       const firstOccurrence = event.occurrences.find((item) => item.status === "AGENDADA");
+      if (event.visibility !== "PUBLIC") recipients.clear();
       await enqueueAgendaNotifications(tx, [...recipients].flatMap(([personId, { person }]) => {
         const payload = {
           inApp: person.user?.status === "ATIVO" ? { userId: person.user.id, occurrenceId: firstOccurrence?.id, title: event.title, body: "Um evento foi publicado para você.", linkUrl: `/app/agenda/eventos/${event.id}` } : undefined,
@@ -543,19 +650,23 @@ export class EventService {
 
   private async assertEvent(context: RequestContext, id: string, db?: AgendaDb) {
     const event = await this.repository.findDetail(id, context.readOrganizationIds, db);
-    if (!event) throw new AppError(404, "AGENDA_EVENT_NOT_FOUND", "Evento não encontrado.");
+    if (!event || !canSeeAgendaSeries(context, event)) throw new AppError(404, "AGENDA_EVENT_NOT_FOUND", "Evento não encontrado.");
     return event;
   }
 
   private async accessRole(context: RequestContext, event: EventDetail) {
+    if (event.createdById === context.actor.userId) return "MANAGER";
+    if (event.visibility === "SUPERVISORS") return "SUMMARY";
     if (hasAny(context, [...MANAGEMENT_PERMISSIONS])) return "MANAGER";
     const personId = event.leaders.find((item) => item.person.user?.id === context.actor.userId)?.personId;
     if (personId) return "LEADER";
-    if (event.participants.some((item) => item.person.user?.id === context.actor.userId)) return "PARTICIPANT";
+    if (event.participants.some((item) => item.person.user?.id === context.actor.userId)
+      || event.occurrences.some((occurrence) => occurrence.scale.some((item) => item.person.user?.id === context.actor.userId))) return "PARTICIPANT";
     return "SUMMARY";
   }
 
   private async assertCanManage(context: RequestContext, event: EventDetail, db: AgendaDb, ownerOnly = false, permission = "agenda.editar") {
+    if (event.visibility !== "PUBLIC" && event.createdById !== context.actor.userId) throw new AppError(403, "AGENDA_MANAGEMENT_FORBIDDEN", "Você não pode gerenciar este evento.");
     if (context.permissions.has(permission as never) && (!ownerOnly || event.createdById === context.actor.userId || context.permissions.has("agenda.publicar"))) return;
     if (!ownerOnly && event.leaders.some((leader) => leader.person.user?.id === context.actor.userId)) return;
     throw new AppError(403, "AGENDA_MANAGEMENT_FORBIDDEN", "Você não pode gerenciar este evento.");
@@ -693,6 +804,7 @@ export class EventService {
   }
 
   private async notifyNewParticipants(db: AgendaDb, event: EventDetail, personIds: string[]) {
+    if (event.visibility !== "PUBLIC") return;
     const people = await db.person.findMany({
       where: { id: { in: personIds }, organizationId: event.organizationId, status: "ATIVO", bond: "MEMBRO" },
       include: { user: { select: { id: true, status: true } } },

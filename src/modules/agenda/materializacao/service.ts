@@ -59,7 +59,7 @@ export function truncateRecurrenceBefore(rrule: string, pivot: Date, timezone: s
 }
 
 export async function lockAgendaSeries(db: Pick<AgendaMaterializationDb, "$queryRaw">, seriesId: string) {
-  await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${seriesId}))`;
+  await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${seriesId}))::text`;
 }
 
 function parseRecurrence(series: AgendaEventSeries) {
